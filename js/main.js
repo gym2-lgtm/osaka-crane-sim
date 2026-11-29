@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { CraneAudio } from './audio.js';
-import { RoughTerrainCrane } from './crane.js';
-import { OsakaCityWorld } from './world.js';
-import { CranePhysics } from './physics.js';
-import { CraneUI } from './ui.js';
+import { CraneAudio } from './audio.js?v=3';
+import { RoughTerrainCrane } from './crane.js?v=3';
+import { OsakaCityWorld } from './world.js?v=3';
+import { CranePhysics } from './physics.js?v=3';
+import { CraneUI } from './ui.js?v=3';
 
 const container = document.getElementById('canvas-container');
 const hookBox = document.getElementById('hookcam-box');
@@ -25,7 +25,7 @@ const audio = new CraneAudio();
 const world = new OsakaCityWorld(scene);
 const crane = new RoughTerrainCrane(scene);
 const physics = new CranePhysics(crane, world, audio);
-const ui = new CraneUI(physics, crane, world);
+const ui = new CraneUI(physics, crane, world, audio);
 
 function onResize() {
   const w = window.innerWidth;
@@ -54,8 +54,8 @@ function animate(now) {
   if (started) {
     physics.step(dt, ui.input, (msg, isClear) => ui.showTempAlert(msg, isClear));
     world.updateSunTarget(crane.root.position.x, crane.root.position.z);
-    world.updateEnvironment(dt);
-    ui.updateHUD();
+    world.updateEnvironment(dt, crane.root.position.x, crane.root.position.z, physics.attachedCargo);
+    ui.updateHUD(dt);
   }
 
   const fullW = window.innerWidth;
@@ -66,10 +66,10 @@ function animate(now) {
   renderer.setViewport(0, 0, fullW, fullH);
   renderer.render(scene, crane.camera);
 
-  // 2. フック真下カメラ（右上小窓）
-  if (started) {
+  // 2. フック真下カメラ（作業モード中のみ描画して走行時の視界と負荷を最適化）
+  if (started && physics.mode === 'work' && !hookBox.classList.contains('hidden')) {
     const rect = hookBox.getBoundingClientRect();
-    const headerH = 18;
+    const headerH = 16;
     const vx = Math.round(rect.left + 1);
     const vw = Math.max(10, Math.round(rect.width - 2));
     const vh = Math.max(10, Math.round(rect.height - headerH - 1));

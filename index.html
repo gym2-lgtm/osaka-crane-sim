@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>OSAKA CRANE SIMULATOR</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=3">
   <script type="importmap">
     {
       "imports": {
@@ -20,8 +20,8 @@
   <div id="start-overlay">
     <div class="start-panel">
       <h1>OSAKA CRANE SIMULATOR</h1>
-      <p class="subtitle">PHASE 2 : OSAKA CITY &amp; MISSION BOOTHS</p>
-      <p class="notice">横画面での操作を推奨します。御堂筋から梅田・道頓堀・南港・夢洲の各現場へ移動できます。</p>
+      <p class="subtitle">PHASE 3 : OSAKA CITY / OPTIMIZED CONTROLS</p>
+      <p class="notice">横画面での操作を推奨します。各現場の白い停車枠に止めて作業へ切替えると、同じ色の荷物と枠で課題を進められます。</p>
       <button id="btn-start" type="button">運転開始</button>
     </div>
   </div>
@@ -33,7 +33,6 @@
       <div class="mode-group">
         <button id="btn-mode-drive" class="mode-btn active" type="button">走行</button>
         <button id="btn-mode-work" class="mode-btn" type="button">作業</button>
-        <button id="btn-cam-reset" class="sub-btn" type="button">視点戻す</button>
         <select id="select-area" class="area-select" aria-label="現場移動">
           <option value="midosuji">御堂筋</option>
           <option value="umeda">梅田現場</option>
@@ -41,13 +40,12 @@
           <option value="nanko">南港埠頭</option>
           <option value="yumeshima">夢洲広場</option>
         </select>
+        <button id="btn-auto-track" class="sub-btn active-sub" type="button">追尾</button>
+        <button id="btn-cam-reset" class="sub-btn" type="button">正面</button>
+        <button id="btn-mute" class="sub-btn" type="button">音:入</button>
       </div>
 
       <div class="telemetry-bar">
-        <div class="metric">
-          <span class="label">現在地</span>
-          <span id="val-area" class="value">御堂筋</span>
-        </div>
         <div class="metric">
           <span class="label">角度</span>
           <span id="val-angle" class="value">41.3°</span>
@@ -71,27 +69,23 @@
       </div>
     </header>
 
-    <!-- 上部中央：課題ステータス -->
+    <!-- 上部スリム課題バー（視界を広く保つ1行ベース設計） -->
     <div id="mission-box" class="hidden">
-      <div class="mission-head">
-        <span id="mission-title">現場課題</span>
-        <span id="mission-timer" class="mission-timer hidden">120s</span>
-      </div>
-      <div id="mission-desc" class="mission-desc">指定枠へ資材を運搬して下さい</div>
-      <div class="mission-foot">
-        <span id="mission-progress">達成 0 / 2</span>
-        <button id="btn-mission-reset" class="mission-reset-btn" type="button">資材戻す</button>
-      </div>
+      <span id="mission-title" class="mission-title">梅田現場</span>
+      <span id="mission-parking" class="parking-badge hidden">停車位置OK</span>
+      <span id="mission-progress" class="mission-progress">0/2</span>
+      <span id="mission-timer" class="mission-timer hidden">120s</span>
+      <button id="btn-mission-reset" class="mission-reset-btn" type="button">戻す</button>
     </div>
 
     <!-- 左上：大阪ミニマップ -->
     <div id="minimap-box">
       <div class="box-header">OSAKA MAP</div>
-      <canvas id="minimap-canvas" width="144" height="144"></canvas>
+      <canvas id="minimap-canvas" width="136" height="136"></canvas>
     </div>
 
-    <!-- 右上：フック真下カメラ（タップで拡大） -->
-    <div id="hookcam-box">
+    <!-- 右上：フック真下カメラ（作業モード時のみ表示・タップで拡大） -->
+    <div id="hookcam-box" class="hidden">
       <div class="box-header">HOOK CAM <span class="cam-hint">[拡大]</span></div>
       <div id="hookcam-viewport"></div>
       <div class="crosshair-h"></div>
@@ -142,6 +136,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/main.js?v=3"></script>
 </body>
 </html>

@@ -19,7 +19,6 @@ function toTexture(canvas, repeatX = 1, repeatY = 1, isColor = true) {
   return tex;
 }
 
-// アスファルト（粒子・ムラ・バンプ用）
 export function createAsphaltTextures(repeat = 40) {
   const size = 512;
   const { canvas: cMap, ctx: ctxMap } = createCanvas(size);
@@ -62,7 +61,6 @@ export function createAsphaltTextures(repeat = 40) {
   };
 }
 
-// 舗装道路（白線・破線・中央線）
 export function createRoadTextures(repeatY = 18) {
   const size = 512;
   const { canvas, ctx } = createCanvas(size);
@@ -78,19 +76,16 @@ export function createRoadTextures(repeatY = 18) {
     ctx.fillRect(x, y, 2, 2);
   }
 
-  // 外側白線
   ctx.fillStyle = '#d8dee4';
   ctx.fillRect(18, 0, 10, size);
   ctx.fillRect(size - 28, 0, 10, size);
 
-  // 車線破線（4車線想定）
   ctx.fillStyle = '#cbd5e1';
   for (let y = 24; y < size; y += 128) {
     ctx.fillRect(size * 0.25 - 4, y, 8, 64);
     ctx.fillRect(size * 0.75 - 4, y, 8, 64);
   }
 
-  // 中央オレンジ二重線
   ctx.fillStyle = '#d98a16';
   ctx.fillRect(size * 0.5 - 10, 0, 7, size);
   ctx.fillRect(size * 0.5 + 3, 0, 7, size);
@@ -98,7 +93,6 @@ export function createRoadTextures(repeatY = 18) {
   return toTexture(canvas, 1, repeatY, true);
 }
 
-// コンクリート（目地・ボルト穴）
 export function createConcreteTextures(repeatX = 2, repeatY = 2) {
   const size = 512;
   const { canvas, ctx } = createCanvas(size);
@@ -144,7 +138,6 @@ export function createConcreteTextures(repeatX = 2, repeatY = 2) {
   };
 }
 
-// 大阪オフィスビル外壁（ガラスカーテンウォール・サッシ）
 export function createBuildingFacadeTextures(
   wallHex = '#374250',
   glassHex = '#6c91b0',
@@ -185,7 +178,6 @@ export function createBuildingFacadeTextures(
   return toTexture(canvas, 1, 1, true);
 }
 
-// 河川・大阪湾の水面テクスチャ
 export function createWaterTexture(repeatX = 6, repeatY = 18) {
   const size = 256;
   const { canvas, ctx } = createCanvas(size);
@@ -206,7 +198,6 @@ export function createWaterTexture(repeatX = 6, repeatY = 18) {
   return toTexture(canvas, repeatX, repeatY, true);
 }
 
-// 道頓堀風・幾何学商業看板テクスチャ（完全自作・著作権フリー）
 export function createSignboardTexture(bgHex = '#b91c1c', accentHex = '#f59e0b', text = '道頓堀') {
   const { canvas, ctx } = createCanvas(512, 256);
 
@@ -229,7 +220,40 @@ export function createSignboardTexture(bgHex = '#b91c1c', accentHex = '#f59e0b',
   return toTexture(canvas, 1, 1, true);
 }
 
-// 警戒トラ柄ストライプ
+export function createParkingMarkingTexture() {
+  const { canvas, ctx } = createCanvas(512, 512);
+  ctx.clearRect(0, 0, 512, 512);
+
+  // 白い枠線
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 22;
+  ctx.strokeRect(20, 20, 472, 472);
+
+  // 内側の薄い斜線ハッチング
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+  ctx.lineWidth = 10;
+  for (let i = -512; i < 1024; i += 64) {
+    ctx.beginPath();
+    ctx.moveTo(i, 32);
+    ctx.lineTo(i - 448, 480);
+    ctx.stroke();
+  }
+
+  // 中央に「停車枠」文字
+  ctx.fillStyle = 'rgba(15, 23, 32, 0.72)';
+  ctx.fillRect(88, 196, 336, 120);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 76px Meiryo, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('停車枠', 256, 258);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 export function createHazardTexture(repeatX = 4, repeatY = 1) {
   const size = 256;
   const { canvas, ctx } = createCanvas(size);
@@ -252,7 +276,6 @@ export function createHazardTexture(repeatX = 4, repeatY = 1) {
   return toTexture(canvas, repeatX, repeatY, true);
 }
 
-// コンテナ波板テクスチャ
 export function createContainerTextures(baseColor = '#8c2d23') {
   const size = 512;
   const { canvas: cMap, ctx: ctxMap } = createCanvas(size);
@@ -293,7 +316,6 @@ export function createContainerTextures(baseColor = '#8c2d23') {
   };
 }
 
-// 塗装金属（クレーンボディ・鉄骨用）
 export function createMetalTexture(color = '#d99b1e') {
   const size = 256;
   const { canvas, ctx } = createCanvas(size);

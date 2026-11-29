@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createMetalTexture, createHazardTexture } from './textures.js';
+import { createMetalTexture, createHazardTexture } from './textures.js?v=3';
 
 export class RoughTerrainCrane {
   constructor(scene) {
@@ -7,14 +7,13 @@ export class RoughTerrainCrane {
     this.root = new THREE.Group();
     this.scene.add(this.root);
 
-    // 状態値
-    this.slewAngle = 0;         // 上部旋回体の角度 (rad)
-    this.boomAngle = 0.72;      // 起伏角度 (rad: 約41度)
-    this.boomLength = 12.0;     // ブーム全長 (m: 10.0 ~ 28.0)
-    this.ropeLength = 5.5;      // ワイヤー長 (m: 1.5 ~ 28.0)
-    this.steerAngle = 0;        // 前輪ステアリング角
-    this.wheelSpin = 0;         // タイヤ回転角
-    this.outriggerLift = 0;     // アウトリガーによる車体上昇 (0 ~ 0.35m)
+    this.slewAngle = 0;
+    this.boomAngle = 0.72;
+    this.boomLength = 12.0;
+    this.ropeLength = 5.5;
+    this.steerAngle = 0;
+    this.wheelSpin = 0;
+    this.outriggerLift = 0;
 
     const bodyTex = createMetalTexture('#d49419');
     const darkTex = createMetalTexture('#24292f');
@@ -36,7 +35,7 @@ export class RoughTerrainCrane {
       color: 0x181a1d, roughness: 0.9, metalness: 0.05
     });
     this.matGlass = new THREE.MeshPhysicalMaterial({
-      color: 0xaad4e6, transparent: true, opacity: 0.16,
+      color: 0xaad4e6, transparent: true, opacity: 0.14,
       roughness: 0.08, metalness: 0.1, depthWrite: false
     });
 
@@ -197,7 +196,7 @@ export class RoughTerrainCrane {
     this.cameraPivot.position.set(0, 1.28, 0.05);
     this.cabin.add(this.cameraPivot);
 
-    this.camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.12, 620);
+    this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.12, 620);
     this.cameraPivot.add(this.camera);
   }
 
@@ -287,10 +286,10 @@ export class RoughTerrainCrane {
   }
 
   _buildLandingGuide() {
-    const ringGeo = new THREE.RingGeometry(0.75, 0.92, 32);
+    const ringGeo = new THREE.RingGeometry(0.7, 0.86, 32);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xf0b429, transparent: true, opacity: 0.72, side: THREE.DoubleSide
+      color: 0xf0b429, transparent: true, opacity: 0.6, side: THREE.DoubleSide
     });
     this.landingRing = new THREE.Mesh(ringGeo, ringMat);
     this.landingRing.position.y = 0.04;
@@ -349,7 +348,7 @@ export class RoughTerrainCrane {
     this.rightLeverPivot.rotation.z = -rightX * 0.38;
   }
 
-  updateHookVisual(tipWorldPos, hookWorldPos, isAttached, guideY = 0.04) {
+  updateHookVisual(tipWorldPos, hookWorldPos, isAttached, guideY = 0.04, isWorkMode = false) {
     this.hookGroup.position.copy(hookWorldPos);
     this.hookGroup.rotation.y = this.root.rotation.y + this.slewAngle;
 
@@ -360,8 +359,9 @@ export class RoughTerrainCrane {
     const dir = diff.clone().normalize();
     this.wireMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
 
+    this.landingRing.visible = isWorkMode;
     this.landingRing.position.set(hookWorldPos.x, guideY + 0.05, hookWorldPos.z);
-    const scale = isAttached ? 1.8 : 1.0;
+    const scale = isAttached ? 1.6 : 0.95;
     this.landingRing.scale.set(scale, scale, 1);
     this.landingRing.material.color.setHex(isAttached ? 0x22c55e : 0xf0b429);
   }
