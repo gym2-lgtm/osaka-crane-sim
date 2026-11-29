@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 
-function createCanvas(size = 512) {
+function createCanvas(size = 512, height = size) {
   const canvas = document.createElement('canvas');
   canvas.width = size;
-  canvas.height = size;
+  canvas.height = height;
   return { canvas, ctx: canvas.getContext('2d') };
 }
 
@@ -30,21 +30,20 @@ export function createAsphaltTextures(repeat = 40) {
   ctxBump.fillStyle = '#808080';
   ctxBump.fillRect(0, 0, size, size);
 
-  for (let i = 0; i < 28000; i++) {
+  for (let i = 0; i < 24000; i++) {
     const x = Math.random() * size;
     const y = Math.random() * size;
-    const v = Math.floor(32 + Math.random() * 44);
+    const v = Math.floor(32 + Math.random() * 42);
     const s = Math.random() < 0.8 ? 1.5 : 2.5;
     ctxMap.fillStyle = `rgb(${v},${v + 2},${v + 4})`;
     ctxMap.fillRect(x, y, s, s);
 
-    const bv = Math.floor(90 + Math.random() * 80);
+    const bv = Math.floor(92 + Math.random() * 76);
     ctxBump.fillStyle = `rgb(${bv},${bv},${bv})`;
     ctxBump.fillRect(x, y, s, s);
   }
 
-  // タイヤ痕・汚れムラ
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 36; i++) {
     const x = Math.random() * size;
     const y = Math.random() * size;
     const r = 16 + Math.random() * 48;
@@ -63,7 +62,43 @@ export function createAsphaltTextures(repeat = 40) {
   };
 }
 
-// コンクリート（目地・雨垂れ）
+// 舗装道路（白線・破線・中央線）
+export function createRoadTextures(repeatY = 18) {
+  const size = 512;
+  const { canvas, ctx } = createCanvas(size);
+
+  ctx.fillStyle = '#262a2f';
+  ctx.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < 12000; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const v = Math.floor(28 + Math.random() * 34);
+    ctx.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  // 外側白線
+  ctx.fillStyle = '#d8dee4';
+  ctx.fillRect(18, 0, 10, size);
+  ctx.fillRect(size - 28, 0, 10, size);
+
+  // 車線破線（4車線想定）
+  ctx.fillStyle = '#cbd5e1';
+  for (let y = 24; y < size; y += 128) {
+    ctx.fillRect(size * 0.25 - 4, y, 8, 64);
+    ctx.fillRect(size * 0.75 - 4, y, 8, 64);
+  }
+
+  // 中央オレンジ二重線
+  ctx.fillStyle = '#d98a16';
+  ctx.fillRect(size * 0.5 - 10, 0, 7, size);
+  ctx.fillRect(size * 0.5 + 3, 0, 7, size);
+
+  return toTexture(canvas, 1, repeatY, true);
+}
+
+// コンクリート（目地・ボルト穴）
 export function createConcreteTextures(repeatX = 2, repeatY = 2) {
   const size = 512;
   const { canvas, ctx } = createCanvas(size);
@@ -71,7 +106,7 @@ export function createConcreteTextures(repeatX = 2, repeatY = 2) {
   ctx.fillStyle = '#8d9297';
   ctx.fillRect(0, 0, size, size);
 
-  for (let i = 0; i < 12000; i++) {
+  for (let i = 0; i < 10000; i++) {
     const x = Math.random() * size;
     const y = Math.random() * size;
     const v = Math.floor(125 + Math.random() * 35);
@@ -79,7 +114,6 @@ export function createConcreteTextures(repeatX = 2, repeatY = 2) {
     ctx.fillRect(x, y, 2, 2);
   }
 
-  // パネル目地
   ctx.strokeStyle = 'rgba(40, 44, 48, 0.55)';
   ctx.lineWidth = 3;
   for (let i = 0; i <= 4; i++) {
@@ -95,7 +129,6 @@ export function createConcreteTextures(repeatX = 2, repeatY = 2) {
     ctx.stroke();
   }
 
-  // 型枠ボルト穴
   ctx.fillStyle = 'rgba(35, 38, 42, 0.5)';
   for (let y = 32; y < size; y += 128) {
     for (let x = 32; x < size; x += 128) {
@@ -109,6 +142,92 @@ export function createConcreteTextures(repeatX = 2, repeatY = 2) {
     map: toTexture(canvas, repeatX, repeatY, true),
     bumpMap: toTexture(canvas, repeatX, repeatY, false)
   };
+}
+
+// 大阪オフィスビル外壁（ガラスカーテンウォール・サッシ）
+export function createBuildingFacadeTextures(
+  wallHex = '#374250',
+  glassHex = '#6c91b0',
+  cols = 6,
+  rows = 12
+) {
+  const size = 512;
+  const { canvas, ctx } = createCanvas(size);
+
+  ctx.fillStyle = wallHex;
+  ctx.fillRect(0, 0, size, size);
+
+  const cellW = size / cols;
+  const cellH = size / rows;
+  const padX = cellW * 0.14;
+  const padY = cellH * 0.2;
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x = c * cellW + padX;
+      const y = r * cellH + padY;
+      const w = cellW - padX * 2;
+      const h = cellH - padY * 2;
+
+      const grad = ctx.createLinearGradient(x, y, x, y + h);
+      const bright = Math.random() > 0.72;
+      grad.addColorStop(0, bright ? '#a8c7e0' : glassHex);
+      grad.addColorStop(1, bright ? '#6285a3' : '#253545');
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, y, w, h);
+
+      // 窓枠ハイライト
+      ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x, y, w, h);
+    }
+  }
+
+  return toTexture(canvas, 1, 1, true);
+}
+
+// 河川・大阪湾の水面テクスチャ
+export function createWaterTexture(repeatX = 6, repeatY = 18) {
+  const size = 256;
+  const { canvas, ctx } = createCanvas(size);
+
+  ctx.fillStyle = '#1b475c';
+  ctx.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < 420; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const w = 18 + Math.random() * 44;
+    ctx.fillStyle = Math.random() > 0.5
+      ? 'rgba(130, 195, 220, 0.14)'
+      : 'rgba(10, 28, 38, 0.22)';
+    ctx.fillRect(x, y, w, 2);
+  }
+
+  return toTexture(canvas, repeatX, repeatY, true);
+}
+
+// 道頓堀風・幾何学商業看板テクスチャ（完全自作・著作権フリー）
+export function createSignboardTexture(bgHex = '#b91c1c', accentHex = '#f59e0b', text = '道頓堀') {
+  const { canvas, ctx } = createCanvas(512, 256);
+
+  ctx.fillStyle = bgHex;
+  ctx.fillRect(0, 0, 512, 256);
+
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 14;
+  ctx.strokeRect(12, 12, 488, 232);
+
+  ctx.fillStyle = accentHex;
+  ctx.fillRect(12, 196, 488, 48);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 84px Meiryo, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 256, 108);
+
+  return toTexture(canvas, 1, 1, true);
 }
 
 // 警戒トラ柄ストライプ
@@ -165,7 +284,6 @@ export function createContainerTextures(baseColor = '#8c2d23') {
     ctxBump.fillRect(x, 0, ribW, size);
   }
 
-  // 上下フレーム
   ctxMap.fillStyle = 'rgba(0,0,0,0.28)';
   ctxMap.fillRect(0, 0, size, 28);
   ctxMap.fillRect(0, size - 28, size, 28);
@@ -183,7 +301,6 @@ export function createMetalTexture(color = '#d99b1e') {
   ctx.fillStyle = color;
   ctx.fillRect(0, 0, size, size);
 
-  // ヘアラインと微細な傷
   for (let i = 0; i < 600; i++) {
     const y = Math.random() * size;
     ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.06)';
