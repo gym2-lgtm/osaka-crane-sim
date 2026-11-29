@@ -65,7 +65,6 @@ export class CraneAudio {
     this.initialized = true;
   }
 
-  // 走行速度・負荷に応じたエンジン音更新
   updateEngine(rpmFactor = 0, hydroLoad = 0) {
     if (!this.initialized) return;
     const now = this.ctx.currentTime;
@@ -78,12 +77,10 @@ export class CraneAudio {
     this.hydroOsc.frequency.setTargetAtTime(130 + hLoad * 95, now, 0.06);
   }
 
-  // アウトリガー展開シーケンス音（作業モード切替時）
   playOutriggerSequence(isDeploying = true) {
     if (!this.initialized) return;
     const now = this.ctx.currentTime;
 
-    // 1. 油圧モーター音（ウィーン）
     const motorOsc = this.ctx.createOscillator();
     const motorGain = this.ctx.createGain();
     motorOsc.type = 'sawtooth';
@@ -105,10 +102,8 @@ export class CraneAudio {
     motorOsc.start(now);
     motorOsc.stop(now + 0.9);
 
-    // 2. 接地・ロック音（ガシャン）
     this._playMetalClank(now + 0.78, isDeploying ? 0.5 : 0.35);
 
-    // 3. 完了ビープ（ピーッ）
     const beepOsc = this.ctx.createOscillator();
     const beepGain = this.ctx.createGain();
     beepOsc.type = 'sine';
@@ -123,7 +118,6 @@ export class CraneAudio {
     beepOsc.stop(now + 1.28);
   }
 
-  // 玉掛・解除の金属ロック音
   playRiggingSound(attached = true) {
     if (!this.initialized) return;
     const now = this.ctx.currentTime;
@@ -141,13 +135,31 @@ export class CraneAudio {
     osc.stop(now + 0.22);
   }
 
-  // 荷物の接地・衝突音
   playImpact(strength = 0.5) {
     if (!this.initialized) return;
     this._playMetalClank(this.ctx.currentTime, Math.min(0.8, Math.max(0.1, strength)));
   }
 
-  // 過負荷警報（ピピピッ）
+  playMissionClear() {
+    if (!this.initialized) return;
+    const now = this.ctx.currentTime;
+    const notes = [587.33, 739.99, 880.0, 1174.66];
+    notes.forEach((freq, idx) => {
+      const t = now + idx * 0.11;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.18, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.35);
+    });
+  }
+
   setOverloadAlarm(active) {
     if (!this.initialized) return;
     if (active && !this.alarmInterval) {

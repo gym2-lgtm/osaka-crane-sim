@@ -1,14 +1,13 @@
 import * as THREE from 'three';
 import { CraneAudio } from './audio.js';
 import { RoughTerrainCrane } from './crane.js';
-import { TestYardWorld } from './world.js';
+import { OsakaCityWorld } from './world.js';
 import { CranePhysics } from './physics.js';
 import { CraneUI } from './ui.js';
 
 const container = document.getElementById('canvas-container');
 const hookBox = document.getElementById('hookcam-box');
 
-// レンダラー初期化（スマホ60fps最適化＋高品質トーンマッピング）
 const renderer = new THREE.WebGLRenderer({
   antialias: true,
   powerPreference: 'high-performance'
@@ -21,15 +20,13 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 container.appendChild(renderer.domElement);
 
-// シーン・各モジュール構築
 const scene = new THREE.Scene();
 const audio = new CraneAudio();
-const world = new TestYardWorld(scene);
+const world = new OsakaCityWorld(scene);
 const crane = new RoughTerrainCrane(scene);
 const physics = new CranePhysics(crane, world, audio);
 const ui = new CraneUI(physics, crane, world);
 
-// リサイズ対応
 function onResize() {
   const w = window.innerWidth;
   const h = window.innerHeight;
@@ -39,7 +36,6 @@ function onResize() {
 }
 window.addEventListener('resize', onResize);
 
-// 起動ボタン（音声有効化）
 let started = false;
 document.getElementById('btn-start').addEventListener('click', () => {
   audio.init();
@@ -48,7 +44,6 @@ document.getElementById('btn-start').addEventListener('click', () => {
   started = true;
 });
 
-// メインループ（60fps）
 let lastTime = performance.now();
 
 function animate(now) {
@@ -57,19 +52,21 @@ function animate(now) {
   lastTime = now;
 
   if (started) {
-    physics.step(dt, ui.input);
+    physics.step(dt, ui.input, (msg, isClear) => ui.showTempAlert(msg, isClear));
+    world.updateSunTarget(crane.root.position.x, crane.root.position.z);
+    world.updateEnvironment(dt);
     ui.updateHUD();
   }
 
   const fullW = window.innerWidth;
   const fullH = window.innerHeight;
 
-  // 1. メイン視点（キャビン一人称）の描画
+  // 1. キャビン一人称メイン視点
   renderer.setScissorTest(false);
   renderer.setViewport(0, 0, fullW, fullH);
   renderer.render(scene, crane.camera);
 
-  // 2. フック真下カメラ（右上小窓）のシザー描画
+  // 2. フック真下カメラ（右上小窓）
   if (started) {
     const rect = hookBox.getBoundingClientRect();
     const headerH = 18;

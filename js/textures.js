@@ -176,7 +176,6 @@ export function createBuildingFacadeTextures(
       ctx.fillStyle = grad;
       ctx.fillRect(x, y, w, h);
 
-      // 窓枠ハイライト
       ctx.strokeStyle = 'rgba(255,255,255,0.14)';
       ctx.lineWidth = 1.5;
       ctx.strokeRect(x, y, w, h);
