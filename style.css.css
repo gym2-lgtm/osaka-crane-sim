@@ -1,0 +1,407 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #0b0e12;
+  color: #e6edf3;
+  font-family: 'Meiryo', 'メイリオ', sans-serif;
+}
+
+#canvas-container {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* 起動オーバーレイ */
+#start-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(11, 14, 18, 0.92);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.start-panel {
+  max-width: 480px;
+  width: 100%;
+  background: #141920;
+  border: 2px solid #d99b26;
+  padding: 32px 24px;
+  text-align: center;
+}
+
+.start-panel h1 {
+  font-size: 24px;
+  letter-spacing: 2px;
+  color: #f0b429;
+  margin-bottom: 8px;
+}
+
+.start-panel .subtitle {
+  font-size: 12px;
+  color: #8b949e;
+  margin-bottom: 24px;
+  letter-spacing: 1px;
+}
+
+.start-panel .notice {
+  font-size: 14px;
+  line-height: 1.6;
+  margin-bottom: 24px;
+  color: #c9d1d9;
+}
+
+#btn-start {
+  width: 100%;
+  padding: 16px;
+  font-size: 18px;
+  font-weight: bold;
+  font-family: inherit;
+  background: #d99b26;
+  color: #0b0e12;
+  border: none;
+  cursor: pointer;
+}
+
+#btn-start:active {
+  background: #f0b429;
+}
+
+/* メインHUD */
+#hud {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+/* 上部バー */
+#top-bar {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.mode-group {
+  display: flex;
+  gap: 8px;
+}
+
+.mode-btn, .sub-btn {
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: bold;
+  font-family: inherit;
+  background: rgba(16, 22, 30, 0.85);
+  color: #c9d1d9;
+  border: 1px solid #484f58;
+  cursor: pointer;
+}
+
+.mode-btn.active {
+  background: #d99b26;
+  color: #0b0e12;
+  border-color: #f0b429;
+}
+
+.sub-btn:active {
+  background: #30363d;
+}
+
+.telemetry-bar {
+  display: flex;
+  gap: 8px;
+  background: rgba(16, 22, 30, 0.85);
+  border: 1px solid #30363d;
+  padding: 4px 12px;
+}
+
+.metric {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 56px;
+}
+
+.metric .label {
+  font-size: 10px;
+  color: #8b949e;
+}
+
+.metric .value {
+  font-size: 13px;
+  font-weight: bold;
+  color: #e6edf3;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ミニマップ */
+#minimap-box {
+  position: absolute;
+  top: 56px;
+  left: 8px;
+  width: 120px;
+  background: rgba(12, 16, 22, 0.85);
+  border: 1px solid #30363d;
+  pointer-events: auto;
+}
+
+.box-header {
+  font-size: 10px;
+  font-weight: bold;
+  padding: 2px 6px;
+  background: rgba(48, 54, 61, 0.9);
+  color: #c9d1d9;
+  display: flex;
+  justify-content: space-between;
+}
+
+#minimap-canvas {
+  display: block;
+  width: 118px;
+  height: 118px;
+}
+
+/* フックカメラ小窓 */
+#hookcam-box {
+  position: absolute;
+  top: 56px;
+  right: 8px;
+  width: 136px;
+  height: 112px;
+  background: rgba(12, 16, 22, 0.4);
+  border: 1px solid #d99b26;
+  pointer-events: auto;
+  cursor: pointer;
+  overflow: hidden;
+  transition: width 0.15s, height 0.15s;
+}
+
+#hookcam-box.expanded {
+  width: 240px;
+  height: 192px;
+}
+
+#hookcam-viewport {
+  width: 100%;
+  height: calc(100% - 18px);
+}
+
+.crosshair-h, .crosshair-v {
+  position: absolute;
+  background: rgba(240, 180, 41, 0.65);
+  pointer-events: none;
+}
+
+.crosshair-h {
+  top: calc(50% + 9px);
+  left: 25%;
+  right: 25%;
+  height: 1px;
+}
+
+.crosshair-v {
+  left: 50%;
+  top: calc(25% + 18px);
+  bottom: 25%;
+  width: 1px;
+}
+
+/* 警報バナー */
+#alert-banner {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(185, 28, 28, 0.92);
+  border: 2px solid #f87171;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: bold;
+  padding: 8px 24px;
+  letter-spacing: 2px;
+}
+
+/* 操作レイヤー共通 */
+.control-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* 走行モードUI */
+.drive-left {
+  position: absolute;
+  bottom: 24px;
+  left: 24px;
+  display: flex;
+  gap: 16px;
+  pointer-events: auto;
+}
+
+.drive-right {
+  position: absolute;
+  bottom: 24px;
+  right: 24px;
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  pointer-events: auto;
+}
+
+.drive-btn {
+  font-family: inherit;
+  font-weight: bold;
+  color: #e6edf3;
+  background: rgba(20, 26, 35, 0.85);
+  border: 2px solid #484f58;
+  cursor: pointer;
+}
+
+.drive-btn.pressed {
+  background: #d99b26;
+  color: #0b0e12;
+  border-color: #f0b429;
+}
+
+.steer-btn {
+  width: 72px;
+  height: 72px;
+  font-size: 20px;
+}
+
+.gear-btn {
+  width: 56px;
+  height: 56px;
+  font-size: 20px;
+  border-color: #d99b26;
+  color: #f0b429;
+}
+
+.pedal-btn {
+  width: 72px;
+  height: 88px;
+  font-size: 16px;
+}
+
+.pedal-btn.brake.pressed {
+  background: #dc2626;
+  color: #ffffff;
+  border-color: #f87171;
+}
+
+/* 作業モードUI（2本レバー） */
+.lever-container {
+  position: absolute;
+  bottom: 16px;
+  width: 152px;
+  height: 152px;
+  pointer-events: auto;
+}
+
+.left-lever {
+  left: 24px;
+}
+
+.right-lever {
+  right: 24px;
+}
+
+.stick-zone {
+  position: absolute;
+  top: 24px;
+  left: 24px;
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  background: rgba(16, 22, 30, 0.78);
+  border: 2px solid #484f58;
+}
+
+.stick-knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  margin-top: -22px;
+  border-radius: 50%;
+  background: #d99b26;
+  border: 2px solid #fef08a;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+.lever-label {
+  position: absolute;
+  font-size: 13px;
+  font-weight: bold;
+  color: #e6edf3;
+  text-shadow: 0 1px 3px #000000;
+  pointer-events: none;
+}
+
+.lever-label.top { top: 0; left: 50%; transform: translateX(-50%); }
+.lever-label.bottom { bottom: 0; left: 50%; transform: translateX(-50%); }
+.lever-label.left { left: 0; top: 50%; transform: translateY(-50%); }
+.lever-label.right { right: 0; top: 50%; transform: translateY(-50%); }
+
+/* 手動玉掛ボタン */
+.work-center {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+
+.rigging-btn {
+  min-width: 104px;
+  height: 56px;
+  font-size: 18px;
+  font-weight: bold;
+  font-family: inherit;
+  background: #16a34a;
+  color: #ffffff;
+  border: 2px solid #86efac;
+  cursor: pointer;
+}
+
+.rigging-btn.attached {
+  background: #d97706;
+  border-color: #fde047;
+}
+
+.rigging-btn.disabled {
+  background: rgba(30, 36, 44, 0.75);
+  color: #6e7681;
+  border-color: #30363d;
+  cursor: default;
+}

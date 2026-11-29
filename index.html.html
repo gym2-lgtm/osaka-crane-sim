@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>OSAKA CRANE SIMULATOR</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- 起動オーバーレイ（音声有効化・横画面案内） -->
+  <div id="start-overlay">
+    <div class="start-panel">
+      <h1>OSAKA CRANE SIMULATOR</h1>
+      <p class="subtitle">PHASE 1 : CORE SYSTEM / TEST YARD</p>
+      <p class="notice">横画面での操作を推奨します。ボタンを押すとエンジンが始動します。</p>
+      <button id="btn-start" type="button">運転開始</button>
+    </div>
+  </div>
+
+  <!-- メインHUD -->
+  <div id="hud" class="hidden">
+    <!-- 上部ステータス・モード切替バー -->
+    <header id="top-bar">
+      <div class="mode-group">
+        <button id="btn-mode-drive" class="mode-btn active" type="button">走行</button>
+        <button id="btn-mode-work" class="mode-btn" type="button">作業</button>
+        <button id="btn-cam-reset" class="sub-btn" type="button">視点戻す</button>
+      </div>
+
+      <div class="telemetry-bar">
+        <div class="metric">
+          <span class="label">状態</span>
+          <span id="val-status" class="value">走行可能</span>
+        </div>
+        <div class="metric">
+          <span class="label">角度</span>
+          <span id="val-angle" class="value">45.0°</span>
+        </div>
+        <div class="metric">
+          <span class="label">長さ</span>
+          <span id="val-length" class="value">12.0m</span>
+        </div>
+        <div class="metric">
+          <span class="label">荷重</span>
+          <span id="val-load" class="value">0.0t</span>
+        </div>
+        <div class="metric">
+          <span class="label">速度</span>
+          <span id="val-speed" class="value">0 km/h</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- 左上：ミニマップ -->
+    <div id="minimap-box">
+      <div class="box-header">MAP</div>
+      <canvas id="minimap-canvas" width="144" height="144"></canvas>
+    </div>
+
+    <!-- 右上：フック真下カメラ（タップで拡大） -->
+    <div id="hookcam-box">
+      <div class="box-header">HOOK CAM <span class="cam-hint">[拡大]</span></div>
+      <div id="hookcam-viewport"></div>
+      <div class="crosshair-h"></div>
+      <div class="crosshair-v"></div>
+    </div>
+
+    <!-- 警報・メッセージ表示 -->
+    <div id="alert-banner" class="hidden">過負荷警報</div>
+
+    <!-- 走行モードUI -->
+    <div id="ui-drive" class="control-layer">
+      <div class="drive-left">
+        <button id="btn-steer-left" class="drive-btn steer-btn" type="button">左</button>
+        <button id="btn-steer-right" class="drive-btn steer-btn" type="button">右</button>
+      </div>
+      <div class="drive-right">
+        <button id="btn-gear" class="drive-btn gear-btn" type="button">D</button>
+        <button id="btn-brake" class="drive-btn pedal-btn brake" type="button">制動</button>
+        <button id="btn-accel" class="drive-btn pedal-btn accel" type="button">前進</button>
+      </div>
+    </div>
+
+    <!-- 作業モードUI（実機風2本レバー＋手動玉掛） -->
+    <div id="ui-work" class="control-layer hidden">
+      <!-- 左レバー：旋回・起伏 -->
+      <div class="lever-container left-lever">
+        <div class="lever-label top">起</div>
+        <div class="lever-label bottom">伏</div>
+        <div class="lever-label left">左</div>
+        <div class="lever-label right">右</div>
+        <div id="stick-left" class="stick-zone">
+          <div id="knob-left" class="stick-knob"></div>
+        </div>
+      </div>
+
+      <!-- 中央下：手動玉掛ボタン -->
+      <div class="work-center">
+        <button id="btn-rigging" class="rigging-btn disabled" type="button" disabled>玉掛</button>
+      </div>
+
+      <!-- 右レバー：巻上・伸縮 -->
+      <div class="lever-container right-lever">
+        <div class="lever-label top">巻上</div>
+        <div class="lever-label bottom">巻下</div>
+        <div class="lever-label left">縮</div>
+        <div class="lever-label right">伸</div>
+        <div id="stick-right" class="stick-zone">
+          <div id="knob-right" class="stick-knob"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
