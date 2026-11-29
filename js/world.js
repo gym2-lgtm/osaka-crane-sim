@@ -10,7 +10,7 @@ import {
   createContainerTextures,
   createHazardTexture,
   createMetalTexture
-} from './textures.js?v=3';
+} from './textures.js?v=4';
 
 export class OsakaCityWorld {
   constructor(scene) {
@@ -57,7 +57,6 @@ export class OsakaCityWorld {
       }
     };
 
-    // 各現場のスポーン位置（停車枠のすぐ手前・正面を向いた状態）
     this.spawnPoints = {
       midosuji: { x: 0, z: 24, heading: 0, name: '御堂筋' },
       umeda: { x: -64, z: -60, heading: 0.78, name: '梅田現場' },
@@ -114,14 +113,12 @@ export class OsakaCityWorld {
       w.material.map.offset.y += dt * 0.04;
     }
 
-    // 停車枠の反応（中に入ると緑に光る）
     for (const pz of this.parkingZones) {
       const dist = Math.hypot(craneX - pz.x, craneZ - pz.z);
       pz.occupied = dist < pz.radius;
       pz.mat.color.setHex(pz.occupied ? 0x4ade80 : 0xffffff);
     }
 
-    // 未クリア課題荷物の吊りリング点滅（どの荷物を運ぶか一目で分かる）
     const pulse = 0.5 + 0.5 * Math.sin(this.envTime * 5.2);
     for (const c of this.cargos) {
       if (c.isMissionCargo && !c.completed && !c.attached) {
@@ -131,7 +128,6 @@ export class OsakaCityWorld {
       }
     }
 
-    // 吊っている荷物に対応する設置枠を明るく強調
     for (const z of this.zones) {
       if (z.completed) {
         z.mat.color.setHex(0x22c55e);
@@ -207,7 +203,6 @@ export class OsakaCityWorld {
     const right = new THREE.Mesh(new THREE.PlaneGeometry(t, d), mat);
     right.position.x = w / 2;
 
-    // 薄い床面塗り（色ペアリングを一目で視認）
     const fillMat = new THREE.MeshBasicMaterial({
       color: colorHex,
       transparent: true,
@@ -344,8 +339,6 @@ export class OsakaCityWorld {
   }
 
   _buildUmedaBooth() {
-    // 梅田ベスト停車枠: (-69, -65)
-    // すべての荷物と屋上設置枠が停車枠から10.5m〜15.5mに収まる設計
     this._createParkingZone('umeda', -69, -65, 0.78);
 
     const conc = createConcreteTextures(3, 3);
@@ -359,7 +352,6 @@ export class OsakaCityWorld {
       map: createHazardTexture(6, 1), roughness: 0.55
     });
 
-    // 建設中ビル躯体（高さ7.5m）中心(-81, -77)
     const px = -81;
     const pz = -77;
     const pw = 13;
@@ -399,11 +391,9 @@ export class OsakaCityWorld {
     this._addBuilding(-84, -116, 26, 54, 18, tallMat);
     this._addBuilding(-112, -52, 20, 46, 20, tallMat);
 
-    // 屋上ターゲット枠2箇所（停車枠(-69,-65)から距離13.6m / 14.3m）
     this._createTargetZone('umeda', 'umeda_steel', -79.5, ph, -73.5, 6.2, 3.0, 0xf0b429);
     this._createTargetZone('umeda', 'umeda_hvac', -77.5, ph, -79.0, 4.6, 4.2, 0x38bdf8);
 
-    // 地上荷物2点（停車枠(-69,-65)から距離11.4m / 11.4m・色ペアリング済）
     this._addCargo({
       name: '鉄骨ユニット',
       areaId: 'umeda',
@@ -434,7 +424,6 @@ export class OsakaCityWorld {
   }
 
   _buildDotonboriBooth() {
-    // 道頓堀ベスト停車枠: (65, -22)
     this._createParkingZone('dotonbori', 65, -22, -Math.PI / 2);
 
     const waterTex = createWaterTexture(4, 24);
@@ -482,7 +471,6 @@ export class OsakaCityWorld {
       this.scene.add(sign);
     });
 
-    // 川沿いの橋梁架台（高さ4.5m）中心(79, -28)
     const bx = 79;
     const bz = -28;
     const bh = 4.5;
@@ -504,11 +492,9 @@ export class OsakaCityWorld {
     });
     this.platforms.push({ x: bx, z: bz, halfW: 4.0, halfD: 5.5, topY: bh });
 
-    // ターゲット枠2箇所（停車枠(65,-22)から距離15.2m / 13.4m）
     this._createTargetZone('dotonbori', 'doton_girder', 79, bh, -28, 4.2, 7.6, 0xf0b429);
     this._createTargetZone('dotonbori', 'doton_sign', 77, 0, -16, 4.4, 6.4, 0x38bdf8);
 
-    // 道頓堀荷物2点（停車枠(65,-22)から距離11.2m / 11.2m）
     this._addCargo({
       name: '橋梁鋼材',
       areaId: 'dotonbori',
@@ -540,7 +526,6 @@ export class OsakaCityWorld {
   }
 
   _buildNankoBooth() {
-    // 南港ベスト停車枠: (-66, 80)（トレーラーと設置枠の中央配置で両方確実に届く）
     this._createParkingZone('nanko', -66, 80, Math.PI);
 
     const seaTex = createWaterTexture(12, 6);
@@ -561,7 +546,6 @@ export class OsakaCityWorld {
     quayEdge.position.set(-80, 0.2, 111.5);
     this.scene.add(quayEdge);
 
-    // トレーラー（南側・停車枠(-66, 80)から距離約11.5m）
     const tx = -78;
     const tz = 80;
     const darkMat = new THREE.MeshStandardMaterial({ color: 0x262c34, roughness: 0.6, metalness: 0.5 });
@@ -587,11 +571,9 @@ export class OsakaCityWorld {
     });
     this._addBuilding(-118, 76, 24, 13, 38, whMat);
 
-    // 荷下ろし指定枠2箇所（停車枠(-66,80)から東側へ距離12.5m / 12.5m）
     this._createTargetZone('nanko', 'nanko_red', -55, 0, 84, 3.8, 6.8, 0xf0b429);
     this._createTargetZone('nanko', 'nanko_blue', -55, 0, 75, 3.8, 6.8, 0x38bdf8);
 
-    // トレーラー上のコンテナ2基（停車枠(-66,80)から距離12.4m / 12.4m）
     const redCont = createContainerTextures('#992b24');
     this._addCargo({
       name: '赤コンテナ',
@@ -624,7 +606,6 @@ export class OsakaCityWorld {
   }
 
   _buildYumeshimaSandbox() {
-    // 夢洲ベスト停車枠: (64, 80)
     this._createParkingZone('yumeshima', 64, 80, -2.35);
 
     const steelMat = new THREE.MeshStandardMaterial({
@@ -634,7 +615,6 @@ export class OsakaCityWorld {
       map: createConcreteTextures(2, 2).map, roughness: 0.85
     });
 
-    // 自由積上用・鉄骨架台（高さ5m・停車枠(64,80)から距離14.1m）
     const sx = 74;
     const sz = 90;
     const plat = new THREE.Mesh(new THREE.BoxGeometry(9, 0.5, 9), deckMat);
@@ -768,7 +748,6 @@ export class OsakaCityWorld {
     body.receiveShadow = true;
     group.add(body);
 
-    // 荷物の周囲にペア色の識別バンド（視界を邪魔せず対象荷物を明確化）
     const bandMat = new THREE.MeshStandardMaterial({
       color: pairColor,
       emissive: pairColor,
@@ -782,7 +761,6 @@ export class OsakaCityWorld {
     band.position.y = size.y * 0.5 - 0.14;
     group.add(band);
 
-    // 大きめの吊りリング（ペア色＋未クリア時は点滅、玉掛可能時は緑点灯）
     const ringMat = new THREE.MeshStandardMaterial({
       color: pairColor,
       emissive: pairColor,

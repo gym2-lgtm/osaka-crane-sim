@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>OSAKA CRANE SIMULATOR</title>
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
   <script type="importmap">
     {
       "imports": {
@@ -20,8 +20,8 @@
   <div id="start-overlay">
     <div class="start-panel">
       <h1>OSAKA CRANE SIMULATOR</h1>
-      <p class="subtitle">PHASE 3 : OSAKA CITY / OPTIMIZED CONTROLS</p>
-      <p class="notice">横画面での操作を推奨します。各現場の白い停車枠に止めて作業へ切替えると、同じ色の荷物と枠で課題を進められます。</p>
+      <p class="subtitle">VER 4 : STRAIGHT DRIVE &amp; 36M BOOM</p>
+      <p class="notice">横画面での操作を推奨します。走行中は正面固定で向いた方向へ直進します。作業モードでは最大36mまでブームを伸ばせます。</p>
       <button id="btn-start" type="button">運転開始</button>
     </div>
   </div>
@@ -52,7 +52,7 @@
         </div>
         <div class="metric">
           <span class="label">長さ</span>
-          <span id="val-length" class="value">12.0m</span>
+          <span id="val-length" class="value">12.0/36m</span>
         </div>
         <div class="metric">
           <span class="label">荷重</span>
@@ -69,7 +69,7 @@
       </div>
     </header>
 
-    <!-- 上部スリム課題バー（視界を広く保つ1行ベース設計） -->
+    <!-- 上部スリム課題バー -->
     <div id="mission-box" class="hidden">
       <span id="mission-title" class="mission-title">梅田現場</span>
       <span id="mission-parking" class="parking-badge hidden">停車位置OK</span>
@@ -136,6 +136,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=3"></script>
+  <script type="module" src="js/main.js?v=4"></script>
 </body>
 </html>

@@ -22,14 +22,13 @@ export class CraneAudio {
     this.masterGain.gain.value = 0.36;
     this.masterGain.connect(this.ctx.destination);
 
-    // 柔らかいディーゼル重低音（耳障りな高次倍音を排除した正弦波＋三角波＋ローパス）
     const engineFilter = this.ctx.createBiquadFilter();
     engineFilter.type = 'lowpass';
     engineFilter.frequency.value = 95;
     engineFilter.Q.value = 0.7;
 
     this.engineGain = this.ctx.createGain();
-    this.engineGain.gain.value = 0.055; // アイドリングは控えめで耳に優しい音量
+    this.engineGain.gain.value = 0.055;
 
     this.engineOsc = this.ctx.createOscillator();
     this.engineOsc.type = 'triangle';
@@ -47,7 +46,6 @@ export class CraneAudio {
     this.engineOsc.start();
     this.engineSubOsc.start();
 
-    // エンジンの低い空気振動（ブラウンノイズ風の超低域ゴロゴロ感）
     const noiseLen = this.ctx.sampleRate * 2;
     const noiseBuf = this.ctx.createBuffer(1, noiseLen, this.ctx.sampleRate);
     const out = noiseBuf.getChannelData(0);
@@ -74,7 +72,6 @@ export class CraneAudio {
     this.rumbleGain.connect(this.masterGain);
     rumbleSrc.start();
 
-    // 油圧ポンプ音（操作時のみ滑らかに鳴る柔らかい三角波）
     const hydroFilter = this.ctx.createBiquadFilter();
     hydroFilter.type = 'lowpass';
     hydroFilter.frequency.value = 280;
@@ -112,7 +109,6 @@ export class CraneAudio {
     this.engineOsc.frequency.setTargetAtTime(targetFreq, now, 0.1);
     this.engineSubOsc.frequency.setTargetAtTime(targetFreq * 0.55, now, 0.1);
 
-    // 動かしていない時は静かに、動かしている時だけ穏やかに厚みを出す
     this.engineGain.gain.setTargetAtTime(0.05 + r * 0.09, now, 0.1);
     this.rumbleGain.gain.setTargetAtTime(0.045 + r * 0.08, now, 0.1);
 

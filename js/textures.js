@@ -224,12 +224,10 @@ export function createParkingMarkingTexture() {
   const { canvas, ctx } = createCanvas(512, 512);
   ctx.clearRect(0, 0, 512, 512);
 
-  // 白い枠線
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 22;
   ctx.strokeRect(20, 20, 472, 472);
 
-  // 内側の薄い斜線ハッチング
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
   ctx.lineWidth = 10;
   for (let i = -512; i < 1024; i += 64) {
@@ -239,7 +237,6 @@ export function createParkingMarkingTexture() {
     ctx.stroke();
   }
 
-  // 中央に「停車枠」文字
   ctx.fillStyle = 'rgba(15, 23, 32, 0.72)';
   ctx.fillRect(88, 196, 336, 120);
   ctx.fillStyle = '#ffffff';

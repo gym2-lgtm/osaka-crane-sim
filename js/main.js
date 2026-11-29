@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { CraneAudio } from './audio.js?v=3';
-import { RoughTerrainCrane } from './crane.js?v=3';
-import { OsakaCityWorld } from './world.js?v=3';
-import { CranePhysics } from './physics.js?v=3';
-import { CraneUI } from './ui.js?v=3';
+import { CraneAudio } from './audio.js?v=4';
+import { RoughTerrainCrane } from './crane.js?v=4';
+import { OsakaCityWorld } from './world.js?v=4';
+import { CranePhysics } from './physics.js?v=4';
+import { CraneUI } from './ui.js?v=4';
 
 const container = document.getElementById('canvas-container');
 const hookBox = document.getElementById('hookcam-box');
@@ -61,12 +61,10 @@ function animate(now) {
   const fullW = window.innerWidth;
   const fullH = window.innerHeight;
 
-  // 1. キャビン一人称メイン視点
   renderer.setScissorTest(false);
   renderer.setViewport(0, 0, fullW, fullH);
   renderer.render(scene, crane.camera);
 
-  // 2. フック真下カメラ（作業モード中のみ描画して走行時の視界と負荷を最適化）
   if (started && physics.mode === 'work' && !hookBox.classList.contains('hidden')) {
     const rect = hookBox.getBoundingClientRect();
     const headerH = 16;

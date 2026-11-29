@@ -19,7 +19,7 @@ export class CraneUI {
     };
 
     this.camYaw = 0;
-    this.camPitch = 0.06;
+    this.camPitch = 0.04;
     this.autoTrack = true;
     this.manualLookCooldown = 0;
     this.lookPointerId = null;
@@ -37,6 +37,7 @@ export class CraneUI {
     this.elRigging = document.getElementById('btn-rigging');
     this.elAlert = document.getElementById('alert-banner');
     this.elGear = document.getElementById('btn-gear');
+    this.elAccel = document.getElementById('btn-accel');
     this.elHookBox = document.getElementById('hookcam-box');
 
     this.elMissionBox = document.getElementById('mission-box');
@@ -57,7 +58,6 @@ export class CraneUI {
     this.alertTimer = null;
     this.lastSyncedArea = 'midosuji';
 
-    this._tmpCamPos = new THREE.Vector3();
     this._tmpLocalTarget = new THREE.Vector3();
 
     this._bindModeButtons();
@@ -74,6 +74,11 @@ export class CraneUI {
     this._bindKeyboardFallback();
   }
 
+  _syncGearUI() {
+    this.elGear.textContent = this.physics.gear;
+    this.elAccel.textContent = this.physics.gear === 'D' ? '前進' : '後退';
+  }
+
   _setModeUI(mode) {
     if (mode === 'drive') {
       this.elModeDrive.classList.add('active');
@@ -81,15 +86,21 @@ export class CraneUI {
       this.elUiDrive.classList.remove('hidden');
       this.elUiWork.classList.add('hidden');
       this.elHookBox.classList.add('hidden');
-      // 走行切替時は視線も正面へ戻して運転しやすくする
+      this.lookPointerId = null;
       this.camYaw = 0;
       this.camPitch = 0.04;
+      this._syncGearUI();
     } else {
       this.elModeWork.classList.add('active');
       this.elModeDrive.classList.remove('active');
       this.elUiWork.classList.remove('hidden');
       this.elUiDrive.classList.add('hidden');
       this.elHookBox.classList.remove('hidden');
+      // 走行ボタン入力が残らないようにクリア
+      this.input.steerLeft = false;
+      this.input.steerRight = false;
+      this.input.accel = false;
+      this.input.brake = false;
     }
   }
 
@@ -124,7 +135,7 @@ export class CraneUI {
     this.elCamReset.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       this.camYaw = 0;
-      this.camPitch = 0.06;
+      this.camPitch = 0.04;
       this.manualLookCooldown = 1.5;
     });
 
@@ -176,6 +187,7 @@ export class CraneUI {
       btn.addEventListener('pointerdown', down);
       btn.addEventListener('pointerup', up);
       btn.addEventListener('pointercancel', up);
+      btn.addEventListener('lostpointercapture', up);
     };
 
     bindHold('btn-steer-left', 'steerLeft');
@@ -185,9 +197,8 @@ export class CraneUI {
 
     this.elGear.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
-      const g = this.physics.toggleGear();
-      this.elGear.textContent = g;
-      document.getElementById('btn-accel').textContent = g === 'D' ? '前進' : '後退';
+      this.physics.toggleGear();
+      this._syncGearUI();
     });
   }
 
@@ -238,11 +249,14 @@ export class CraneUI {
     };
     zone.addEventListener('pointerup', reset);
     zone.addEventListener('pointercancel', reset);
+    zone.addEventListener('lostpointercapture', reset);
   }
 
   _bindCameraLook() {
     const container = document.getElementById('canvas-container');
     container.addEventListener('pointerdown', (e) => {
+      // 対策A：走行モード中は画面ドラッグによる首振りを完全無効化
+      if (this.physics.mode === 'drive') return;
       if (this.lookPointerId !== null) return;
       this.lookPointerId = e.pointerId;
       this.lastLookX = e.clientX;
@@ -251,6 +265,7 @@ export class CraneUI {
     });
 
     window.addEventListener('pointermove', (e) => {
+      if (this.physics.mode === 'drive') return;
       if (e.pointerId !== this.lookPointerId) return;
       const dx = e.clientX - this.lastLookX;
       const dy = e.clientY - this.lastLookY;
@@ -312,25 +327,30 @@ export class CraneUI {
   }
 
   updateHUD(dt = 0.016) {
-    // 作業モード中のフック自動追尾（手動ドラッグ後は一定時間待機）
-    if (this.manualLookCooldown > 0) {
-      this.manualLookCooldown = Math.max(0, this.manualLookCooldown - dt);
-    }
-
-    if (this.physics.mode === 'work' && this.autoTrack && this.lookPointerId === null && this.manualLookCooldown <= 0) {
-      this.crane.cameraPivot.updateMatrixWorld(true);
-      this._tmpLocalTarget.copy(this.physics.hookPos);
-      if (this.physics.attachedCargo) {
-        this._tmpLocalTarget.y -= 0.8;
+    if (this.physics.mode === 'drive') {
+      // 対策A：走行モード中は目線を常に真正面(0°)へ完全固定
+      this.camYaw = 0;
+      this.camPitch = 0.04;
+    } else {
+      if (this.manualLookCooldown > 0) {
+        this.manualLookCooldown = Math.max(0, this.manualLookCooldown - dt);
       }
-      this.crane.cameraPivot.worldToLocal(this._tmpLocalTarget);
-      const horizDist = Math.max(0.5, Math.hypot(this._tmpLocalTarget.x, this._tmpLocalTarget.z));
-      const targetYaw = THREE.MathUtils.clamp(Math.atan2(-this._tmpLocalTarget.x, -this._tmpLocalTarget.z), -0.85, 0.85);
-      const targetPitch = THREE.MathUtils.clamp(Math.atan2(this._tmpLocalTarget.y, horizDist), -0.45, 1.15);
 
-      const lerpFactor = Math.min(1, dt * 3.8);
-      this.camYaw += (targetYaw - this.camYaw) * lerpFactor;
-      this.camPitch += (targetPitch - this.camPitch) * lerpFactor;
+      if (this.autoTrack && this.lookPointerId === null && this.manualLookCooldown <= 0) {
+        this.crane.cameraPivot.updateMatrixWorld(true);
+        this._tmpLocalTarget.copy(this.physics.hookPos);
+        if (this.physics.attachedCargo) {
+          this._tmpLocalTarget.y -= 0.8;
+        }
+        this.crane.cameraPivot.worldToLocal(this._tmpLocalTarget);
+        const horizDist = Math.max(0.5, Math.hypot(this._tmpLocalTarget.x, this._tmpLocalTarget.z));
+        const targetYaw = THREE.MathUtils.clamp(Math.atan2(-this._tmpLocalTarget.x, -this._tmpLocalTarget.z), -0.85, 0.85);
+        const targetPitch = THREE.MathUtils.clamp(Math.atan2(this._tmpLocalTarget.y, horizDist), -0.45, 1.15);
+
+        const lerpFactor = Math.min(1, dt * 3.8);
+        this.camYaw += (targetYaw - this.camYaw) * lerpFactor;
+        this.camPitch += (targetPitch - this.camPitch) * lerpFactor;
+      }
     }
 
     this.crane.camera.rotation.order = 'YXZ';
@@ -345,14 +365,13 @@ export class CraneUI {
 
     const deg = (this.crane.boomAngle * 180) / Math.PI;
     this.valAngle.textContent = `${deg.toFixed(1)}°`;
-    this.valLength.textContent = `${this.crane.boomLength.toFixed(1)}m`;
+    this.valLength.textContent = `${this.crane.boomLength.toFixed(1)}/${this.crane.maxBoomLength}m`;
     const mass = this.physics.attachedCargo ? this.physics.attachedCargo.mass : 0;
     this.valLoad.textContent = `${mass.toFixed(1)}t`;
     this.valWind.textContent = `${this.physics.currentWindSpeed.toFixed(1)}m/s`;
     const kmh = Math.abs(this.physics.speed) * 3.6;
     this.valSpeed.textContent = `${Math.round(kmh)} km/h`;
 
-    // スリム課題バー更新
     const mission = this.world.missions[areaId];
     if (mission) {
       this.elMissionBox.classList.remove('hidden');
@@ -380,7 +399,6 @@ export class CraneUI {
       this.elMissionBox.classList.add('hidden');
     }
 
-    // 玉掛ボタン状態
     if (this.physics.attachedCargo) {
       this.elRigging.disabled = false;
       this.elRigging.textContent = '外す';
@@ -397,7 +415,6 @@ export class CraneUI {
       this.elRigging.classList.remove('attached');
     }
 
-    // 過負荷警報
     if (this.physics.isOverload) {
       this.elAlert.textContent = '過負荷警報：ブームを縮めるか起こして下さい';
       this.elAlert.classList.remove('info', 'hidden');
@@ -435,14 +452,12 @@ export class CraneUI {
     ctx.fillText('南港', toX(-110), toY(64));
     ctx.fillText('夢洲', toX(52), toY(64));
 
-    // 停車枠（白四角）
     for (const pz of this.world.parkingZones) {
       ctx.strokeStyle = pz.occupied ? '#4ade80' : '#ffffff';
       ctx.lineWidth = 1.2;
       ctx.strokeRect(toX(pz.x) - 3, toY(pz.z) - 3, 6, 6);
     }
 
-    // ターゲット枠
     for (const z of this.world.zones) {
       ctx.strokeStyle = z.completed ? '#22c55e' : `#${z.baseColor.toString(16).padStart(6, '0')}`;
       ctx.lineWidth = 1.2;
@@ -454,13 +469,11 @@ export class CraneUI {
       );
     }
 
-    // 荷物（ペア色で表示）
     for (const c of this.world.cargos) {
       ctx.fillStyle = c.completed ? '#22c55e' : `#${c.pairColor.toString(16).padStart(6, '0')}`;
       ctx.fillRect(toX(c.mesh.position.x) - 1.8, toY(c.mesh.position.z) - 1.8, 3.6, 3.6);
     }
 
-    // 自車とブーム方向
     const cx = toX(this.crane.root.position.x);
     const cy = toY(this.crane.root.position.z);
     const tip = this.crane.getBoomTipWorldPosition();

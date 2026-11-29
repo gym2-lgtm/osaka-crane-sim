@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createMetalTexture, createHazardTexture } from './textures.js?v=3';
+import { createMetalTexture, createHazardTexture } from './textures.js?v=4';
 
 export class RoughTerrainCrane {
   constructor(scene) {
@@ -9,8 +9,9 @@ export class RoughTerrainCrane {
 
     this.slewAngle = 0;
     this.boomAngle = 0.72;
-    this.boomLength = 12.0;
-    this.ropeLength = 5.5;
+    this.boomLength = 12.0;   // 10.0m ~ 36.0m（4段伸縮ブーム）
+    this.maxBoomLength = 36.0;
+    this.ropeLength = 5.5;    // 1.6m ~ 38.0m
     this.steerAngle = 0;
     this.wheelSpin = 0;
     this.outriggerLift = 0;
@@ -219,21 +220,26 @@ export class RoughTerrainCrane {
     this.boomPivot.position.set(0.55, 1.52, 1.35);
     this.turret.add(this.boomPivot);
 
-    this.boomSec1 = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.88, 10.0), this.matYellow);
-    this.boomSec1.position.set(0, 0, -5.0);
+    // 4段伸縮ブーム（全段に十分な重なりを確保し36mまで隙間なく伸縮）
+    this.boomSec1 = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.90, 10.5), this.matYellow);
+    this.boomSec1.position.set(0, 0, -5.25);
     this.boomSec1.castShadow = true;
     this.boomPivot.add(this.boomSec1);
 
-    this.boomSec2 = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.72, 9.5), this.matYellow);
+    this.boomSec2 = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.76, 10.0), this.matYellow);
     this.boomSec2.castShadow = true;
     this.boomPivot.add(this.boomSec2);
 
-    this.boomSec3 = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.56, 9.5), this.matYellow);
+    this.boomSec3 = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.64, 10.0), this.matYellow);
     this.boomSec3.castShadow = true;
     this.boomPivot.add(this.boomSec3);
 
+    this.boomSec4 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 10.0), this.matYellow);
+    this.boomSec4.castShadow = true;
+    this.boomPivot.add(this.boomSec4);
+
     this.boomHead = new THREE.Group();
-    const headBox = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.72, 0.85), this.matDark);
+    const headBox = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.68, 0.85), this.matDark);
     const sheave = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.18, 16), this.matSteel);
     sheave.rotation.z = Math.PI / 2;
     sheave.position.set(0, -0.15, -0.35);
@@ -309,13 +315,17 @@ export class RoughTerrainCrane {
     this.turret.rotation.y = this.slewAngle;
     this.boomPivot.rotation.x = this.boomAngle;
 
+    // 4段伸縮ブーム均等展開 (10.0m ~ 36.0m => extTotal: 0 ~ 26.0m)
     const extTotal = Math.max(0, this.boomLength - 10.0);
-    const ext2 = Math.min(9.0, extTotal * 0.5);
-    const ext3 = Math.max(0, extTotal - ext2);
+    const extPerStage = extTotal / 3.0;
+    const ext2 = extPerStage;
+    const ext3 = extPerStage;
+    const ext4 = extPerStage;
 
     this.boomSec2.position.set(0, 0, -5.0 - ext2);
     this.boomSec3.position.set(0, 0, -5.0 - ext2 - ext3);
-    this.boomHead.position.set(0, 0, -10.0 - ext2 - ext3);
+    this.boomSec4.position.set(0, 0, -5.0 - ext2 - ext3 - ext4);
+    this.boomHead.position.set(0, 0, -10.0 - ext2 - ext3 - ext4);
 
     this.turret.updateMatrixWorld(true);
     const pStart = this.cylBaseAnchor.position.clone();

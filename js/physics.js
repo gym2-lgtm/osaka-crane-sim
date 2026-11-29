@@ -1,12 +1,5 @@
 import * as THREE from 'three';
 
-function normalizeAngle(rad) {
-  let a = rad % (Math.PI * 2);
-  if (a > Math.PI) a -= Math.PI * 2;
-  if (a < -Math.PI) a += Math.PI * 2;
-  return a;
-}
-
 export class CranePhysics {
   constructor(crane, world, audio) {
     this.crane = crane;
@@ -42,6 +35,7 @@ export class CranePhysics {
     }
 
     this.mode = 'drive';
+    this.gear = 'D';
     this.speed = 0;
     this.heading = sp.heading;
     this.crane.root.position.set(sp.x, 0, sp.z);
@@ -76,9 +70,14 @@ export class CranePhysics {
     this.mode = newMode;
     this.speed = 0;
 
-    // 走行モード切替時、旋回角を[-PI, PI]へ正規化して最短経路で正面復帰させる
+    // 対策A：走行モードへ切り替えた瞬間に上部旋回体を即座に正面(0°)へ完全固定
     if (newMode === 'drive') {
-      this.crane.slewAngle = normalizeAngle(this.crane.slewAngle);
+      this.crane.slewAngle = 0;
+      this.gear = 'D';
+      this.crane.updateGeometry(0, 0, 0, 0, 0, 0, 0);
+      const tip = this.crane.getBoomTipWorldPosition();
+      this.hookPos.copy(tip).add(new THREE.Vector3(0, -Math.min(this.crane.ropeLength, 6.0), 0));
+      this.hookVel.set(0, 0, 0);
     }
 
     this.audio.playOutriggerSequence(newMode === 'work');
@@ -129,10 +128,8 @@ export class CranePhysics {
     let rpmFactor = 0;
 
     if (this.mode === 'drive') {
-      // 走行モード中は上部旋回体を自動で車体正面(0°)へ戻す（前後逆転バグを完全防止）
-      this.crane.slewAngle += (0 - this.crane.slewAngle) * Math.min(1, safeDt * 7.5);
-      if (Math.abs(this.crane.slewAngle) < 0.004) this.crane.slewAngle = 0;
-
+      // 走行中は常に上部旋回体を車体正面(0°)に完全固定
+      this.crane.slewAngle = 0;
       rpmFactor = this._updateDriving(safeDt, input);
     } else {
       hydroLoad = this._updateCraneControls(safeDt, input);
@@ -175,14 +172,14 @@ export class CranePhysics {
   }
 
   _updateDriving(dt, input) {
-    // 左右ボタンで停止中でもその場旋回でき、向いた方向へすぐ前進できる直感操縦
+    // 対策B-1：左右ボタンで正面の向きを自在に回し、前進で100%画面真正面へ進む
     const steerInput = (input.steerLeft ? 1 : 0) - (input.steerRight ? 1 : 0);
     const maxSteer = 0.52;
     const targetSteer = steerInput * maxSteer;
     this.crane.steerAngle += (targetSteer - this.crane.steerAngle) * Math.min(1, dt * 8.0);
 
     if (steerInput !== 0) {
-      const turnRate = Math.abs(this.speed) > 1.5 ? 1.05 : 1.25;
+      const turnRate = 1.25;
       this.heading += steerInput * turnRate * dt;
       this.crane.root.rotation.y = this.heading;
     }
@@ -191,25 +188,28 @@ export class CranePhysics {
     let targetPitch = 0;
 
     if (input.brake) {
-      const decel = 18.0 * dt;
+      const decel = 20.0 * dt;
       if (Math.abs(this.speed) <= decel) {
         this.speed = 0;
       } else {
         this.speed -= Math.sign(this.speed) * decel;
-        targetPitch = -Math.sign(this.speed) * 0.025;
+        targetPitch = -Math.sign(this.speed) * 0.024;
       }
     } else if (input.accel) {
-      const accel = 8.0 * dt;
+      // 逆方向へ動いていた場合は即座に制動して目標方向へ加速
+      const isReversing = this.speed !== 0 && Math.sign(this.speed) !== dir;
+      const accel = (isReversing ? 18.0 : 8.5) * dt;
       this.speed += dir * accel;
       const maxSpd = this.gear === 'D' ? 15.0 : 6.5;
       this.speed = THREE.MathUtils.clamp(this.speed, -maxSpd, maxSpd);
       targetPitch = dir * 0.02;
     } else {
-      this.speed *= Math.max(0, 1 - 2.6 * dt);
+      this.speed *= Math.max(0, 1 - 3.0 * dt);
       if (Math.abs(this.speed) < 0.05) this.speed = 0;
     }
 
     if (Math.abs(this.speed) > 0.01) {
+      // 車体正面（ローカル -Z）のワールド方向ベクトルへ確実に移動
       const forwardX = -Math.sin(this.heading);
       const forwardZ = -Math.cos(this.heading);
 
@@ -238,28 +238,30 @@ export class CranePhysics {
   }
 
   _updateCraneControls(dt, input) {
-    const slewSpeed = 0.72;
+    const slewSpeed = 0.75;
     this.crane.slewAngle -= input.leftX * slewSpeed * dt;
 
-    const luffSpeed = 0.38;
+    const luffSpeed = 0.42;
     this.crane.boomAngle = THREE.MathUtils.clamp(
       this.crane.boomAngle + input.leftY * luffSpeed * dt,
-      0.12, 1.36
+      0.10, 1.38
     );
 
-    const extSpeed = 4.8;
+    // 対策2：ブーム最大リーチ36.0mへ延長＋伸縮スピードを大幅アップ (4.8 -> 8.5 m/s)
+    const extSpeed = 8.5;
     this.crane.boomLength = THREE.MathUtils.clamp(
       this.crane.boomLength + input.rightX * extSpeed * dt,
-      10.0, 28.0
+      10.0, this.crane.maxBoomLength
     );
 
-    const hoistSpeed = 6.0;
+    // 高所36mブームでも素早く地面まで届く巻上・巻下スピード (6.0 -> 8.0 m/s、最大38m)
+    const hoistSpeed = 8.0;
     this.crane.ropeLength = THREE.MathUtils.clamp(
       this.crane.ropeLength - input.rightY * hoistSpeed * dt,
-      1.6, 28.0
+      1.6, 38.0
     );
 
-    const loadTilt = this.attachedCargo ? Math.min(0.04, this.overloadRatio * 0.028) : 0;
+    const loadTilt = this.attachedCargo ? Math.min(0.04, this.overloadRatio * 0.025) : 0;
     const tiltDir = this.crane.slewAngle;
     const targetPitch = -Math.cos(tiltDir) * loadTilt;
     const targetRoll = Math.sin(tiltDir) * loadTilt;
@@ -278,7 +280,8 @@ export class CranePhysics {
     }
     const radius = Math.cos(this.crane.boomAngle) * this.crane.boomLength;
     const moment = this.attachedCargo.mass * radius;
-    const ratedMoment = 148.0;
+    // 36mロングブーム化に合わせて定格モーメントも適正化
+    const ratedMoment = 210.0;
     this.overloadRatio = moment / ratedMoment;
     this.isOverload = this.overloadRatio > 1.0;
   }
@@ -336,7 +339,7 @@ export class CranePhysics {
     }
 
     let bestCandidate = null;
-    let bestDist = 3.0; // スマホでも狙いやすい玉掛け判定距離
+    let bestDist = 3.0;
 
     for (const cargo of this.world.cargos) {
       if (cargo.attached) {
