@@ -11,6 +11,7 @@ export class CraneAudio {
     this.alarmInterval = null;
     this.initialized = false;
     this.muted = false;
+    this.lastBumpTime = 0;
   }
 
   init() {
@@ -19,16 +20,17 @@ export class CraneAudio {
     this.ctx = new AudioCtx();
 
     this.masterGain = this.ctx.createGain();
-    this.masterGain.gain.value = 0.36;
+    this.masterGain.gain.value = 0.34;
     this.masterGain.connect(this.ctx.destination);
 
+    // 柔らかいディーゼル重低音
     const engineFilter = this.ctx.createBiquadFilter();
     engineFilter.type = 'lowpass';
-    engineFilter.frequency.value = 95;
+    engineFilter.frequency.value = 92;
     engineFilter.Q.value = 0.7;
 
     this.engineGain = this.ctx.createGain();
-    this.engineGain.gain.value = 0.055;
+    this.engineGain.gain.value = 0.05;
 
     this.engineOsc = this.ctx.createOscillator();
     this.engineOsc.type = 'triangle';
@@ -46,6 +48,7 @@ export class CraneAudio {
     this.engineOsc.start();
     this.engineSubOsc.start();
 
+    // 低い空気振動ノイズ
     const noiseLen = this.ctx.sampleRate * 2;
     const noiseBuf = this.ctx.createBuffer(1, noiseLen, this.ctx.sampleRate);
     const out = noiseBuf.getChannelData(0);
@@ -54,7 +57,7 @@ export class CraneAudio {
       const white = Math.random() * 2 - 1;
       out[i] = (lastOut + 0.03 * white) / 1.03;
       lastOut = out[i];
-      out[i] *= 2.8;
+      out[i] *= 2.6;
     }
     const rumbleSrc = this.ctx.createBufferSource();
     rumbleSrc.buffer = noiseBuf;
@@ -62,26 +65,27 @@ export class CraneAudio {
 
     const rumbleFilter = this.ctx.createBiquadFilter();
     rumbleFilter.type = 'lowpass';
-    rumbleFilter.frequency.value = 85;
+    rumbleFilter.frequency.value = 80;
 
     this.rumbleGain = this.ctx.createGain();
-    this.rumbleGain.gain.value = 0.05;
+    this.rumbleGain.gain.value = 0.045;
 
     rumbleSrc.connect(rumbleFilter);
     rumbleFilter.connect(this.rumbleGain);
     this.rumbleGain.connect(this.masterGain);
     rumbleSrc.start();
 
+    // 油圧ポンプ音（操作時のみ）
     const hydroFilter = this.ctx.createBiquadFilter();
     hydroFilter.type = 'lowpass';
-    hydroFilter.frequency.value = 280;
+    hydroFilter.frequency.value = 260;
 
     this.hydroGain = this.ctx.createGain();
     this.hydroGain.gain.value = 0.0;
 
     this.hydroOsc = this.ctx.createOscillator();
     this.hydroOsc.type = 'triangle';
-    this.hydroOsc.frequency.value = 115;
+    this.hydroOsc.frequency.value = 110;
 
     this.hydroOsc.connect(hydroFilter);
     hydroFilter.connect(this.hydroGain);
@@ -94,7 +98,7 @@ export class CraneAudio {
   toggleMute() {
     this.muted = !this.muted;
     if (this.initialized && this.masterGain) {
-      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.36, this.ctx.currentTime, 0.04);
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.34, this.ctx.currentTime, 0.04);
     }
     return this.muted;
   }
@@ -109,11 +113,11 @@ export class CraneAudio {
     this.engineOsc.frequency.setTargetAtTime(targetFreq, now, 0.1);
     this.engineSubOsc.frequency.setTargetAtTime(targetFreq * 0.55, now, 0.1);
 
-    this.engineGain.gain.setTargetAtTime(0.05 + r * 0.09, now, 0.1);
-    this.rumbleGain.gain.setTargetAtTime(0.045 + r * 0.08, now, 0.1);
+    this.engineGain.gain.setTargetAtTime(0.048 + r * 0.085, now, 0.1);
+    this.rumbleGain.gain.setTargetAtTime(0.042 + r * 0.075, now, 0.1);
 
-    this.hydroGain.gain.setTargetAtTime(h * 0.085, now, 0.06);
-    this.hydroOsc.frequency.setTargetAtTime(110 + h * 65, now, 0.08);
+    this.hydroGain.gain.setTargetAtTime(h * 0.08, now, 0.06);
+    this.hydroOsc.frequency.setTargetAtTime(108 + h * 62, now, 0.08);
   }
 
   playOutriggerSequence(isDeploying = true) {
@@ -141,14 +145,14 @@ export class CraneAudio {
     motorOsc.start(now);
     motorOsc.stop(now + 0.8);
 
-    this._playMetalClank(now + 0.72, isDeploying ? 0.36 : 0.24);
+    this._playMetalClank(now + 0.72, isDeploying ? 0.34 : 0.24);
 
     const beepOsc = this.ctx.createOscillator();
     const beepGain = this.ctx.createGain();
     beepOsc.type = 'sine';
     beepOsc.frequency.value = isDeploying ? 960 : 720;
     beepGain.gain.setValueAtTime(0.001, now + 0.88);
-    beepGain.gain.linearRampToValueAtTime(0.12, now + 0.9);
+    beepGain.gain.linearRampToValueAtTime(0.11, now + 0.9);
     beepGain.gain.exponentialRampToValueAtTime(0.001, now + 1.15);
 
     beepOsc.connect(beepGain);
@@ -160,13 +164,13 @@ export class CraneAudio {
   playRiggingSound(attached = true) {
     if (!this.initialized || this.muted) return;
     const now = this.ctx.currentTime;
-    this._playMetalClank(now, 0.28);
+    this._playMetalClank(now, 0.26);
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(attached ? 580 : 420, now + 0.04);
     osc.frequency.exponentialRampToValueAtTime(attached ? 860 : 290, now + 0.16);
-    gain.gain.setValueAtTime(0.12, now + 0.04);
+    gain.gain.setValueAtTime(0.11, now + 0.04);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
     osc.connect(gain);
     gain.connect(this.masterGain);
@@ -177,6 +181,15 @@ export class CraneAudio {
   playImpact(strength = 0.5) {
     if (!this.initialized || this.muted) return;
     this._playMetalClank(this.ctx.currentTime, Math.min(0.55, Math.max(0.08, strength)));
+  }
+
+  // 建物接触ストッパー作動音（連打防止クールダウン付）
+  playBump() {
+    if (!this.initialized || this.muted) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastBumpTime < 0.35) return;
+    this.lastBumpTime = now;
+    this._playMetalClank(now, 0.42);
   }
 
   playMissionClear() {
@@ -190,7 +203,7 @@ export class CraneAudio {
       osc.type = 'sine';
       osc.frequency.value = freq;
       gain.gain.setValueAtTime(0.001, t);
-      gain.gain.linearRampToValueAtTime(0.16, t + 0.02);
+      gain.gain.linearRampToValueAtTime(0.15, t + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
       osc.connect(gain);
       gain.connect(this.masterGain);
@@ -209,7 +222,7 @@ export class CraneAudio {
         const gain = this.ctx.createGain();
         osc.type = 'triangle';
         osc.frequency.value = 1120;
-        gain.gain.setValueAtTime(0.1, now);
+        gain.gain.setValueAtTime(0.09, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
         osc.connect(gain);
         gain.connect(this.masterGain);
@@ -234,7 +247,7 @@ export class CraneAudio {
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.value = 260;
+    filter.frequency.value = 240;
     filter.Q.value = 1.6;
 
     const gain = this.ctx.createGain();
