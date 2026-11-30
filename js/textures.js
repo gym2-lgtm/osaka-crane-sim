@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const texLoader = new THREE.TextureLoader();
+const gltfLoader = new GLTFLoader();
 
 function createCanvas(w = 512, h = w) {
   const canvas = document.createElement('canvas');
@@ -18,6 +20,44 @@ function toTexture(canvas, repeatX = 1, repeatY = 1, isColor = true) {
   tex.anisotropy = 4;
   if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+// 外部CC0モデル（.glb）を非同期で読み込み、指定の高さ(m)と接地位置(Y=0)へ自動補正
+export function loadOptionalGLB(url, targetHeight, onLoaded) {
+  gltfLoader.load(
+    url,
+    (gltf) => {
+      const root = gltf.scene;
+      root.traverse((child) => {
+        if (child.isMesh) {
+          child.castShadow = true;
+          child.receiveShadow = true;
+        }
+      });
+
+      const box = new THREE.Box3().setFromObject(root);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      if (size.y > 0.001) {
+        const scale = targetHeight / size.y;
+        root.scale.setScalar(scale);
+      }
+
+      root.updateMatrixWorld(true);
+      const scaledBox = new THREE.Box3().setFromObject(root);
+      const center = new THREE.Vector3();
+      scaledBox.getCenter(center);
+      root.position.set(-center.x, -scaledBox.min.y, -center.z);
+
+      const wrapper = new THREE.Group();
+      wrapper.add(root);
+      onLoaded(wrapper);
+    },
+    undefined,
+    () => {
+      // .glb未配置時はエラーを出さず改良済み標準モデルを維持
+    }
+  );
 }
 
 // assets/ 内の実写PBR画像（Poly Haven / ambientCG）を非同期で自動適用
@@ -108,6 +148,95 @@ export function setupClearDaySky(scene, renderer) {
       pmrem.dispose();
     }
   );
+}
+
+// 樹皮テクスチャ（御堂筋イチョウ並木の幹・枝用）
+export function createBarkTexture() {
+  const size = 256;
+  const { canvas, ctx } = createCanvas(size);
+  ctx.fillStyle = '#4e4137';
+  ctx.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < 420; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const h = 18 + Math.random() * 54;
+    const w = 1.5 + Math.random() * 3.5;
+    ctx.fillStyle = Math.random() > 0.45 ? 'rgba(34, 26, 20, 0.45)' : 'rgba(112, 98, 84, 0.32)';
+    ctx.fillRect(x, y, w, h);
+  }
+  return toTexture(canvas, 1, 2, true);
+}
+
+// 透過切り抜きイチョウ葉クラスター（扇型の葉と小枝を重ねて空が透ける樹冠を表現）
+export function createGinkgoLeafTexture() {
+  const size = 512;
+  const { canvas, ctx } = createCanvas(size);
+  ctx.clearRect(0, 0, size, size);
+
+  // 中心から広がる細い小枝
+  ctx.strokeStyle = '#534334';
+  ctx.lineCap = 'round';
+  const branches = [
+    [256, 420, 256, 130, 7],
+    [256, 340, 145, 205, 5],
+    [256, 330, 365, 195, 5],
+    [256, 250, 165, 125, 4],
+    [256, 240, 348, 120, 4]
+  ];
+  branches.forEach(([x1, y1, x2, y2, lw]) => {
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  });
+
+  // 扇型のイチョウ葉を重なりと明暗差をつけて描画
+  const palette = [
+    '#b88912', '#cc9c18', '#deb01e', '#ecc42c', '#f5d442', '#a8941e', '#cfa825'
+  ];
+  for (let i = 0; i < 210; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const dist = Math.pow(Math.random(), 0.65) * 198;
+    const cx = 256 + Math.cos(angle) * dist;
+    const cy = 256 + Math.sin(angle) * dist * 0.94;
+    const r = 16 + Math.random() * 19;
+    const rot = Math.random() * Math.PI * 2;
+    const col = palette[Math.floor(Math.random() * palette.length)];
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+
+    // 葉柄（細い茎）
+    ctx.strokeStyle = '#736020';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, r * 0.45);
+    ctx.stroke();
+
+    // イチョウ特有の扇形（2裂の切り込み）
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, r, -Math.PI * 0.85, -Math.PI * 0.53);
+    ctx.lineTo(0, -r * 0.62);
+    ctx.arc(0, 0, r, -Math.PI * 0.47, -Math.PI * 0.15);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(92, 66, 12, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
 }
 
 // アスファルトマテリアル（Poly Haven assets/asphalt_diff.jpg + asphalt_nor.jpg）
@@ -205,7 +334,6 @@ export function createFacadeMaterial(
   ctx.fillStyle = wallHex;
   ctx.fillRect(0, 0, size, size);
 
-  // 外壁タイル目地と陰影
   ctx.strokeStyle = 'rgba(20, 24, 30, 0.25)';
   ctx.lineWidth = 2;
   for (let r = 0; r <= rows; r++) {
@@ -236,7 +364,6 @@ export function createFacadeMaterial(
       ctx.fillStyle = grad;
       ctx.fillRect(x, y, w, h);
 
-      // 窓枠サッシのハイライトと影
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
       ctx.lineWidth = 1.5;
       ctx.strokeRect(x, y, w, h);
@@ -288,6 +415,38 @@ export function createRoadTexture(repeatY = 24) {
   }
 
   return toTexture(canvas, 1, repeatY, true);
+}
+
+// 路面の白矢印ペイント（直進・右折）
+export function createRoadArrowTexture(type = 'straight') {
+  const { canvas, ctx } = createCanvas(256, 512);
+  ctx.clearRect(0, 0, 256, 512);
+  ctx.fillStyle = 'rgba(232, 238, 245, 0.82)';
+
+  // 幹
+  ctx.fillRect(110, 140, 36, 310);
+  // 先端三角
+  ctx.beginPath();
+  ctx.moveTo(128, 48);
+  ctx.lineTo(66, 160);
+  ctx.lineTo(190, 160);
+  ctx.closePath();
+  ctx.fill();
+
+  if (type === 'right') {
+    ctx.fillRect(128, 230, 68, 32);
+    ctx.beginPath();
+    ctx.moveTo(234, 246);
+    ctx.lineTo(182, 198);
+    ctx.lineTo(182, 294);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
 }
 
 // 横断歩道テクスチャ
@@ -383,6 +542,46 @@ export function createFenceTexture(repeatX = 10) {
   ctx.fillRect(0, 236, 256, 20);
 
   return toTexture(canvas, repeatX, 1, true);
+}
+
+// 現場ゲート用・日本の工事案内看板
+export function createWorkNoticeTexture() {
+  const { canvas, ctx } = createCanvas(256, 384);
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, 256, 384);
+
+  ctx.strokeStyle = '#ea580c';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(8, 8, 240, 368);
+
+  ctx.fillStyle = '#ea580c';
+  ctx.fillRect(14, 14, 228, 76);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 42px Meiryo, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('工事中', 128, 54);
+
+  ctx.fillStyle = '#1e293b';
+  ctx.font = 'bold 28px Meiryo, sans-serif';
+  ctx.fillText('クレーン作業', 128, 152);
+  ctx.fillText('車両出入口', 128, 206);
+
+  ctx.fillStyle = '#0f766e';
+  ctx.fillRect(28, 256, 200, 46);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 24px Meiryo, sans-serif';
+  ctx.fillText('安全第一', 128, 280);
+
+  ctx.fillStyle = '#475569';
+  ctx.font = 'bold 18px Meiryo, sans-serif';
+  ctx.fillText('ご協力お願いします', 128, 338);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
 }
 
 // 日本の青看板（方面案内標識）
