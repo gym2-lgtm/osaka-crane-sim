@@ -1,5 +1,43 @@
 import * as THREE from 'three';
-import { createMetalTexture, createHazardTexture } from './textures.js?v=5';
+import { createMetalTexture, createHazardTexture } from './textures.js?v=6';
+
+function createSideMirrorTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  // サイドミラーに映る空・街並み・アスファルトの反射グラデーション
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0.0, '#4682b8');
+  grad.addColorStop(0.42, '#9ec4e2');
+  grad.addColorStop(0.46, '#5c6670');
+  grad.addColorStop(0.56, '#363c44');
+  grad.addColorStop(1.0, '#23282e');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 256);
+
+  // 白線の映り込み
+  ctx.strokeStyle = 'rgba(235, 240, 245, 0.7)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(42, 130);
+  ctx.lineTo(18, 256);
+  ctx.stroke();
+
+  // ガラスの光沢ハイライト
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(54, 0);
+  ctx.lineTo(0, 160);
+  ctx.closePath();
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 export class RoughTerrainCrane {
   constructor(scene) {
@@ -27,7 +65,7 @@ export class RoughTerrainCrane {
       map: darkTex, roughness: 0.62, metalness: 0.45
     });
     this.matCabinTrim = new THREE.MeshStandardMaterial({
-      color: 0x1e242b, roughness: 0.55, metalness: 0.35
+      color: 0x1a2026, roughness: 0.55, metalness: 0.35
     });
     this.matSteel = new THREE.MeshStandardMaterial({
       color: 0xc2cbd4, roughness: 0.22, metalness: 0.88
@@ -36,14 +74,14 @@ export class RoughTerrainCrane {
       map: hazardTex, roughness: 0.48, metalness: 0.2
     });
     this.matRubber = new THREE.MeshStandardMaterial({
-      color: 0x181a1d, roughness: 0.9, metalness: 0.05
+      color: 0x141619, roughness: 0.9, metalness: 0.05
     });
     this.matGlass = new THREE.MeshPhysicalMaterial({
-      color: 0xd8f0ff, transparent: true, opacity: 0.10,
+      color: 0xd8f0ff, transparent: true, opacity: 0.08,
       roughness: 0.06, metalness: 0.1, depthWrite: false
     });
     this.matMirror = new THREE.MeshStandardMaterial({
-      color: 0xd0e6f5, roughness: 0.05, metalness: 0.95
+      map: createSideMirrorTexture(), roughness: 0.08, metalness: 0.65
     });
 
     this.frontWheels = [];
@@ -142,7 +180,7 @@ export class RoughTerrainCrane {
     hood.castShadow = true;
     this.turret.add(hood);
 
-    // スリム立体キャビン（広い視界と重機らしいピラー・計器・ミラー・ワイパー）
+    // スリム立体キャビン
     this.cabin = new THREE.Group();
     this.cabin.position.set(-0.62, 0.52, -0.55);
     this.turret.add(this.cabin);
@@ -155,8 +193,8 @@ export class RoughTerrainCrane {
     backWall.position.set(0, 0.96, 1.02);
     this.cabin.add(backWall);
 
-    // スリムな前傾Aピラー（視界を圧迫しない細さ）
-    const frontPillarGeo = new THREE.BoxGeometry(0.055, 1.72, 0.065);
+    // スリムな前傾Aピラー＆Bピラー
+    const frontPillarGeo = new THREE.BoxGeometry(0.052, 1.72, 0.062);
     [-0.64, 0.64].forEach((x) => {
       const fp = new THREE.Mesh(frontPillarGeo, this.matCabinTrim);
       fp.position.set(x, 1.05, -0.96);
@@ -168,7 +206,7 @@ export class RoughTerrainCrane {
       this.cabin.add(bp);
     });
 
-    // ルーフ枠（天窓を広く開放）
+    // ルーフ枠
     const roofFront = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.055, 0.10), this.matCabinTrim);
     roofFront.position.set(0, 1.88, -0.84);
     const roofBack = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.07, 0.56), this.matCabinTrim);
@@ -179,55 +217,76 @@ export class RoughTerrainCrane {
     roofRight.position.set(0.64, 1.88, 0.06);
     this.cabin.add(roofFront, roofBack, roofLeft, roofRight);
 
-    // 薄い透明ガラス
-    const frontGlass = new THREE.Mesh(new THREE.PlaneGeometry(1.22, 1.24), this.matGlass);
-    frontGlass.position.set(0, 1.24, -0.98);
+    // フロントガラス下端ゴム枠（ワイパーが接地する土台）
+    const lowerWindshieldSeal = new THREE.Mesh(
+      new THREE.BoxGeometry(1.32, 0.065, 0.075),
+      this.matCabinTrim
+    );
+    lowerWindshieldSeal.position.set(0, 0.65, -1.015);
+    lowerWindshieldSeal.rotation.x = 0.14;
+    this.cabin.add(lowerWindshieldSeal);
+
+    // 透明ガラス
+    const frontGlass = new THREE.Mesh(new THREE.PlaneGeometry(1.22, 1.22), this.matGlass);
+    frontGlass.position.set(0, 1.25, -0.95);
     frontGlass.rotation.x = 0.14;
     const topGlass = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 1.22), this.matGlass);
     topGlass.rotation.x = Math.PI / 2;
     topGlass.position.set(0, 1.86, -0.18);
     this.cabin.add(frontGlass, topGlass);
 
-    // ワイパーブレード（フロント下端にリアリティ演出）
+    // ワイパー（フロント下端シールにピボットを接地させ、ガラスに沿って水平に配置）
     const wiperPivot = new THREE.Group();
-    wiperPivot.position.set(0.46, 0.72, -1.03);
-    const wiperArm = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.018, 0.018), this.matRubber);
-    wiperArm.position.set(-0.28, 0.08, 0);
-    wiperArm.rotation.z = -0.22;
-    wiperPivot.add(wiperArm);
+    wiperPivot.position.set(0.42, 0.675, -1.03);
+    wiperPivot.rotation.x = 0.14;
+    const wiperRootCap = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.025, 8), this.matRubber);
+    wiperRootCap.rotation.x = Math.PI / 2;
+    const wiperArm = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.014, 0.014), this.matRubber);
+    wiperArm.position.set(-0.15, 0.018, 0);
+    wiperArm.rotation.z = -0.12;
+    const wiperBlade = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.016, 0.016), this.matRubber);
+    wiperBlade.position.set(-0.42, 0.036, 0);
+    wiperBlade.rotation.z = -0.02;
+    wiperPivot.add(wiperRootCap, wiperArm, wiperBlade);
     this.cabin.add(wiperPivot);
 
-    // 左右サイドミラー
-    [-0.78, 0.78].forEach((x) => {
+    // 左右サイドミラー（鏡面を運転席側 +Z に向けて配置）
+    [-0.77, 0.77].forEach((x) => {
       const sign = Math.sign(x);
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.024, 0.024), this.matCabinTrim);
-      arm.position.set(x - sign * 0.06, 0.96, -0.96);
-      const housing = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.28, 0.14), this.matCabinTrim);
-      housing.position.set(x + sign * 0.04, 0.90, -0.96);
-      housing.rotation.y = sign * 0.28;
-      const mirrorGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.24), this.matMirror);
-      mirrorGlass.position.set(x + sign * 0.03, 0.90, -0.935);
-      mirrorGlass.rotation.y = sign * 0.28;
-      this.cabin.add(arm, housing, mirrorGlass);
+      const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.02, 0.02), this.matCabinTrim);
+      upperArm.position.set(x - sign * 0.06, 1.16, -0.95);
+      const lowerArm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.02, 0.02), this.matCabinTrim);
+      lowerArm.position.set(x - sign * 0.06, 0.92, -0.95);
+
+      const mirrorHead = new THREE.Group();
+      mirrorHead.position.set(x + sign * 0.02, 1.04, -0.95);
+      mirrorHead.rotation.y = sign * 0.24;
+
+      const housing = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.28, 0.036), this.matCabinTrim);
+      const mirrorGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.25), this.matMirror);
+      mirrorGlass.position.set(0, 0, 0.020);
+      mirrorHead.add(housing, mirrorGlass);
+
+      this.cabin.add(upperArm, lowerArm, mirrorHead);
     });
 
     // ダッシュボード＆計器パネル
     const dash = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.52, 0.48), this.matCabinTrim);
-    dash.position.set(0, 0.42, -0.82);
+    dash.position.set(0, 0.40, -0.82);
     this.cabin.add(dash);
 
-    const meterHood = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.18), this.matDark);
-    meterHood.position.set(0, 0.71, -0.78);
+    const meterHood = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.18), this.matDark);
+    meterHood.position.set(0, 0.69, -0.78);
     const gaugePanel = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.40, 0.08),
+      new THREE.PlaneGeometry(0.40, 0.075),
       new THREE.MeshBasicMaterial({ color: 0x1e3a5f })
     );
-    gaugePanel.position.set(0, 0.70, -0.688);
+    gaugePanel.position.set(0, 0.68, -0.688);
     this.cabin.add(meterHood, gaugePanel);
 
     // ステアリング
     this.steeringWheel = new THREE.Group();
-    this.steeringWheel.position.set(0, 0.66, -0.56);
+    this.steeringWheel.position.set(0, 0.64, -0.56);
     this.steeringWheel.rotation.x = 0.58;
     const rim = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.02, 8, 20), this.matRubber);
     const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.028, 0.02), this.matDark);
@@ -239,7 +298,7 @@ export class RoughTerrainCrane {
     this.rightLeverPivot = this._createPhysicalLever(0.40, 0.54, -0.38);
     this.cabin.add(this.leftLeverPivot, this.rightLeverPivot);
 
-    // 運転席視点カメラ（視界の開けたアイポイント）
+    // 運転席視点カメラ
     this.cameraPivot = new THREE.Group();
     this.cameraPivot.position.set(0, 1.30, -0.02);
     this.cabin.add(this.cameraPivot);
@@ -271,7 +330,6 @@ export class RoughTerrainCrane {
     this.boomBaseMarker.position.set(0, 0, 0);
     this.boomPivot.add(this.boomBaseMarker);
 
-    // 4段伸縮36mブーム
     this.boomSec1 = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.90, 10.5), this.matYellow);
     this.boomSec1.position.set(0, 0, -5.25);
     this.boomSec1.castShadow = true;
@@ -336,13 +394,11 @@ export class RoughTerrainCrane {
     this.hookGroup.add(block, shank, hookCurve);
     this.scene.add(this.hookGroup);
 
-    // 斜め見下ろしフックカメラ（荷物を吊っても下側の床・ターゲット枠と高さを立体視できる配置）
     this.hookCamera = new THREE.PerspectiveCamera(56, 1.3, 0.2, 140);
     this.scene.add(this.hookCamera);
   }
 
   _buildContactShadowAndGuide() {
-    // 接地シャドウ（近づくほど濃く・くっきりして遠近感を直感的に伝える）
     const canvas = document.createElement('canvas');
     canvas.width = 128;
     canvas.height = 128;
@@ -365,7 +421,6 @@ export class RoughTerrainCrane {
     );
     this.scene.add(this.contactShadow);
 
-    // 控えめな着地点リング
     const ringGeo = new THREE.RingGeometry(0.72, 0.88, 32);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({
@@ -445,13 +500,11 @@ export class RoughTerrainCrane {
     const dir = diff.clone().normalize();
     this.wireMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
 
-    // 荷物の底面（またはフック下端）から支持面までの高さ
     const bottomY = isAttached
       ? hookWorldPos.y - 0.65 - attachedCargo.size.y
       : hookWorldPos.y - 0.72;
     const clearance = Math.max(0, bottomY - guideY);
 
-    // 接地シャドウ更新（低いほど小さく・濃く）
     this.contactShadow.visible = isWorkMode;
     this.contactShadow.position.set(hookWorldPos.x, guideY + 0.04, hookWorldPos.z);
     const baseSize = isAttached
@@ -461,14 +514,12 @@ export class RoughTerrainCrane {
     this.contactShadow.scale.set(spread, spread, 1);
     this.contactShadow.material.opacity = THREE.MathUtils.clamp(0.78 - clearance * 0.055, 0.16, 0.78);
 
-    // 着地点リング
     this.landingRing.visible = isWorkMode;
     this.landingRing.position.set(hookWorldPos.x, guideY + 0.055, hookWorldPos.z);
     const rScale = isAttached ? 1.55 : 0.9;
     this.landingRing.scale.set(rScale, rScale, 1);
     this.landingRing.material.color.setHex(isAttached ? 0x22c55e : 0xf0b429);
 
-    // 斜め見下ろしフックカメラ（クレーン手前側から荷物と床を同時に見渡す位置）
     const backX = Math.sin(worldYaw);
     const backZ = Math.cos(worldYaw);
     const camHeight = isAttached ? 5.6 : 4.2;
