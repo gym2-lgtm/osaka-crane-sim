@@ -3,19 +3,23 @@ import {
   createAsphaltMaterial,
   createConcreteMaterial,
   createRoadTexture,
+  createRoadArrowTexture,
   createCrosswalkTexture,
   createSidewalkTexture,
   createFacadeMaterial,
   createShopfrontTexture,
   createFenceTexture,
+  createWorkNoticeTexture,
   createRoadSignTexture,
   createWaterTexture,
   createSignboardTexture,
   createParkingMarkingTexture,
   createContainerTextures,
-  createHazardTexture,
-  createMetalTexture
-} from './textures.js?v=6';
+  createMetalTexture,
+  createBarkTexture,
+  createGinkgoLeafTexture,
+  loadOptionalGLB
+} from './textures.js?v=7';
 
 export class OsakaCityWorld {
   constructor(scene) {
@@ -65,7 +69,6 @@ export class OsakaCityWorld {
   }
 
   _setupLighting() {
-    // 霧と環境光を抑え、sky.hdrの自然な反射と太陽光の陰影コントラストを際立たせる
     this.scene.fog = new THREE.FogExp2(0x9ec4e2, 0.0010);
 
     const hemi = new THREE.HemisphereLight(0xdbeafe, 0x3b424c, 0.35);
@@ -149,7 +152,6 @@ export class OsakaCityWorld {
     this.colliders3D.push({ minX, maxX, minY, maxY, minZ, maxZ, driveOnly });
   }
 
-  // 3層構造ビル（1階店舗＋ambientCG実写外壁の中層部＋屋上塔屋・室外機）
   _addLayeredBuilding(x, z, w, h, d, facadeMat, shopMat, roofMat, registerCollider = true) {
     const group = new THREE.Group();
     group.position.set(x, 0, z);
@@ -277,19 +279,47 @@ export class OsakaCityWorld {
       });
     });
 
+    // 横断歩道と手前の停止線
     const cwMat = new THREE.MeshBasicMaterial({
       map: createCrosswalkTexture(), transparent: true, opacity: 0.92
     });
+    const stopMat = new THREE.MeshBasicMaterial({ color: 0xe6ecf2 });
     [-47, -69, 32, 112].forEach((z) => {
       const cw = new THREE.Mesh(new THREE.PlaneGeometry(20, 4.2), cwMat);
       cw.rotation.x = -Math.PI / 2;
       cw.position.set(0, 0.036, z);
       this.scene.add(cw);
+
+      const stopLine = new THREE.Mesh(new THREE.PlaneGeometry(19.6, 0.45), stopMat);
+      stopLine.rotation.x = -Math.PI / 2;
+      stopLine.position.set(0, 0.036, z - 3.6);
+      this.scene.add(stopLine);
+    });
+
+    // 路面ペイント矢印（御堂筋の南向き・北向き車線）
+    const straightArrowMat = new THREE.MeshBasicMaterial({
+      map: createRoadArrowTexture('straight'), transparent: true, opacity: 0.85
+    });
+    const rightArrowMat = new THREE.MeshBasicMaterial({
+      map: createRoadArrowTexture('right'), transparent: true, opacity: 0.85
+    });
+    [-35, 18, 98].forEach((z) => {
+      [-7.2, -2.4, 2.4].forEach((x) => {
+        const arr = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 4.8), straightArrowMat);
+        arr.rotation.x = -Math.PI / 2;
+        arr.rotation.z = Math.PI;
+        arr.position.set(x, 0.035, z);
+        this.scene.add(arr);
+      });
+      const rArr = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 4.8), rightArrowMat);
+      rArr.rotation.x = -Math.PI / 2;
+      rArr.rotation.z = Math.PI;
+      rArr.position.set(7.2, 0.035, z);
+      this.scene.add(rArr);
     });
   }
 
   _buildDotonboriRiverAndBridge() {
-    // 道頓堀川（Z = 38〜56、水面 Y = -1.1）
     const waterMat = new THREE.MeshStandardMaterial({
       map: createWaterTexture(16, 3),
       roughness: 0.14,
@@ -301,7 +331,6 @@ export class OsakaCityWorld {
     this.scene.add(river);
     this.waterMeshes.push(river);
 
-    // 護岸壁を道頓堀橋の左右（X = ±19.8 以遠）に分割配置し、橋上道路を貫通しないように修正
     const bankConfigs = [
       { x: -94.9, z: 37.5, w: 150.2 },
       { x:  94.9, z: 37.5, w: 150.2 },
@@ -315,7 +344,6 @@ export class OsakaCityWorld {
       this.scene.add(wall);
     });
 
-    // 橋の桁下構造（橋の下側のコンクリート壁）
     [37.5, 56.5].forEach((z) => {
       const underWall = new THREE.Mesh(new THREE.BoxGeometry(39.6, 1.1, 1.4), this.concreteMat);
       underWall.position.set(0, -0.9, z);
@@ -325,7 +353,6 @@ export class OsakaCityWorld {
     this._addCollider3D(-170, -19.5, -2, 1.5, 37.5, 56.5, true);
     this._addCollider3D(19.5, 170, -2, 1.5, 37.5, 56.5, true);
 
-    // 道頓堀橋の路面床版（上面 Y = +0.02 で前後道路と段差なし）
     const bridgeSlab = new THREE.Mesh(new THREE.BoxGeometry(40, 0.7, 20), this.concreteMat);
     bridgeSlab.position.set(0, -0.33, 47);
     bridgeSlab.receiveShadow = true;
@@ -342,53 +369,13 @@ export class OsakaCityWorld {
   }
 
   _buildStreetDetails() {
-    const treePos = [];
-    for (let z = -140; z <= 110; z += 13) {
-      if ((z > -72 && z < -44) || (z > 30 && z < 64)) continue;
-      treePos.push({ x: -11.0, z });
-      treePos.push({ x: 11.0, z });
-    }
+    // 1. リアルな枝＋透過葉クラスターのイチョウ並木（assets/tree.glb があれば自動差し替え）
+    this._buildRealisticGinkgoTrees();
 
-    const trunkGeo = new THREE.CylinderGeometry(0.20, 0.30, 3.8, 7);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x524234, roughness: 0.92 });
-    const leafGeo = new THREE.DodecahedronGeometry(1.55, 1);
-    const leafMatA = new THREE.MeshStandardMaterial({ color: 0xdda822, roughness: 0.78 });
-    const leafMatB = new THREE.MeshStandardMaterial({ color: 0xb88618, roughness: 0.82 });
+    // 2. 歩道沿いの白いガードレール（InstancedMesh）
+    this._buildGuardrails();
 
-    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treePos.length);
-    const leavesA = new THREE.InstancedMesh(leafGeo, leafMatA, treePos.length * 3);
-    const leavesB = new THREE.InstancedMesh(leafGeo, leafMatB, treePos.length * 2);
-    trunks.castShadow = true;
-    leavesA.castShadow = true;
-
-    const dummy = new THREE.Object3D();
-    treePos.forEach((p, i) => {
-      dummy.position.set(p.x, 1.9, p.z);
-      dummy.scale.set(1, 1, 1);
-      dummy.rotation.set(0, i * 0.7, 0);
-      dummy.updateMatrix();
-      trunks.setMatrixAt(i, dummy.matrix);
-
-      const offsetsA = [[0, 5.2, 0, 1.25], [-0.9, 4.3, 0.6, 0.95], [0.85, 4.5, -0.5, 0.92]];
-      offsetsA.forEach(([ox, oy, oz, sc], k) => {
-        dummy.position.set(p.x + ox, oy, p.z + oz);
-        dummy.scale.set(sc, sc * 1.12, sc);
-        dummy.rotation.set(k * 0.4, i * 1.1, 0);
-        dummy.updateMatrix();
-        leavesA.setMatrixAt(i * 3 + k, dummy.matrix);
-      });
-
-      const offsetsB = [[0.7, 4.1, 0.7, 0.88], [-0.7, 5.6, -0.5, 0.82]];
-      offsetsB.forEach(([ox, oy, oz, sc], k) => {
-        dummy.position.set(p.x + ox, oy, p.z + oz);
-        dummy.scale.set(sc, sc * 1.05, sc);
-        dummy.rotation.set(0.3, i * 0.9 + k, 0);
-        dummy.updateMatrix();
-        leavesB.setMatrixAt(i * 2 + k, dummy.matrix);
-      });
-    });
-    this.scene.add(trunks, leavesA, leavesB);
-
+    // 3. 街灯（InstancedMesh）
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x697480, roughness: 0.4, metalness: 0.7 });
     const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff8e1 });
     const polePositions = [];
@@ -400,6 +387,7 @@ export class OsakaCityWorld {
     const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.09, 0.12, 7.6, 8), poleMat, polePositions.length);
     const arms = new THREE.InstancedMesh(new THREE.BoxGeometry(2.2, 0.09, 0.09), poleMat, polePositions.length);
     const lamps = new THREE.InstancedMesh(new THREE.BoxGeometry(0.55, 0.12, 0.25), lampMat, polePositions.length);
+    const dummy = new THREE.Object3D();
 
     polePositions.forEach((p, idx) => {
       dummy.rotation.set(0, 0, 0);
@@ -418,15 +406,171 @@ export class OsakaCityWorld {
     });
     this.scene.add(poles, arms, lamps);
 
+    // 4. 日本の青看板と信号機
     this._addOverheadBlueSign(-11.2, -32, '難波・道頓堀', '↑  千日前', Math.PI);
     this._addOverheadBlueSign(11.2, 24, '心斎橋・本町', '↑  梅田', 0);
     this._addTrafficLight(10.8, -46, Math.PI);
     this._addTrafficLight(-10.8, 30, Math.PI);
 
-    this._addParkedVehicle(-13.8, -18, Math.PI, 0x2b5c8f, false);
-    this._addParkedVehicle(13.8, -28, 0, 0xd8dee4, true);
-    this._addParkedVehicle(13.8, 12, 0, 0x3b424c, false);
-    this._addParkedVehicle(-13.8, 74, Math.PI, 0xd97706, true);
+    // 5. 詳細造形の停車車両（assets/car.glb, assets/truck.glb があれば自動差し替え）
+    this._buildParkedVehicles();
+  }
+
+  _buildRealisticGinkgoTrees() {
+    const treePos = [];
+    for (let z = -140; z <= 110; z += 13) {
+      if ((z > -72 && z < -44) || (z > 30 && z < 64)) continue;
+      treePos.push({ x: -11.0, z });
+      treePos.push({ x: 11.0, z });
+    }
+
+    const fallbackGroup = new THREE.Group();
+    this.scene.add(fallbackGroup);
+
+    const barkMat = new THREE.MeshStandardMaterial({
+      map: createBarkTexture(), roughness: 0.92, metalness: 0.02
+    });
+    const leafTex = createGinkgoLeafTexture();
+    const leafMat = new THREE.MeshStandardMaterial({
+      map: leafTex,
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+      roughness: 0.76,
+      metalness: 0.0
+    });
+    const leafDepthMat = new THREE.MeshDepthMaterial({
+      depthPacking: THREE.RGBADepthPacking,
+      map: leafTex,
+      alphaTest: 0.42
+    });
+
+    const trunkGeo = new THREE.CylinderGeometry(0.13, 0.25, 3.8, 7);
+    const branchGeo = new THREE.CylinderGeometry(0.055, 0.11, 2.3, 6);
+    const cardGeo = new THREE.PlaneGeometry(2.75, 2.75);
+
+    const cardsPerTree = 10;
+    const branchesPerTree = 3;
+
+    const trunks = new THREE.InstancedMesh(trunkGeo, barkMat, treePos.length);
+    const branches = new THREE.InstancedMesh(branchGeo, barkMat, treePos.length * branchesPerTree);
+    const leafCards = new THREE.InstancedMesh(cardGeo, leafMat, treePos.length * cardsPerTree);
+    trunks.castShadow = true;
+    branches.castShadow = true;
+    leafCards.castShadow = true;
+    leafCards.customDepthMaterial = leafDepthMat;
+
+    const dummy = new THREE.Object3D();
+    const cardLayout = [
+      [0.0,  6.5,  0.0,  0.95, 0.2,  0.0],
+      [0.0,  6.4,  0.0,  0.95, -0.2, 1.57],
+      [-1.0, 5.4,  0.6,  1.05, 0.25, 0.5],
+      [1.0,  5.5, -0.5,  1.02, -0.22, 1.2],
+      [0.8,  5.2,  0.9,  1.00, 0.18, 2.1],
+      [-0.9, 5.1, -0.8,  0.98, -0.18, 2.8],
+      [-1.1, 4.2, -0.1,  0.90, 0.3,  0.9],
+      [1.1,  4.3,  0.2,  0.90, -0.3, 2.4],
+      [0.1,  4.4,  1.1,  0.88, 0.25, 0.1],
+      [-0.1, 4.4, -1.1,  0.88, -0.25, 1.8]
+    ];
+
+    treePos.forEach((p, i) => {
+      const seed = (i * 1.618) % 1;
+      const treeScale = 0.90 + seed * 0.24;
+
+      // 主幹
+      dummy.position.set(p.x, 1.9 * treeScale, p.z);
+      dummy.rotation.set(0, i * 1.1, 0);
+      dummy.scale.set(treeScale, treeScale, treeScale);
+      dummy.updateMatrix();
+      trunks.setMatrixAt(i, dummy.matrix);
+
+      // 3方向に伸びる大枝
+      for (let b = 0; b < branchesPerTree; b++) {
+        const yaw = i * 0.9 + (b * Math.PI * 2) / branchesPerTree;
+        const bx = p.x + Math.cos(yaw) * 0.55 * treeScale;
+        const bz = p.z + Math.sin(yaw) * 0.55 * treeScale;
+        dummy.position.set(bx, 3.65 * treeScale, bz);
+        dummy.rotation.set(0.55, yaw, 0.25);
+        dummy.scale.set(treeScale, treeScale, treeScale);
+        dummy.updateMatrix();
+        branches.setMatrixAt(i * branchesPerTree + b, dummy.matrix);
+      }
+
+      // 10枚の角度付き透過葉クラスター
+      cardLayout.forEach(([ox, oy, oz, sc, rx, ry], k) => {
+        dummy.position.set(
+          p.x + ox * treeScale,
+          oy * treeScale,
+          p.z + oz * treeScale
+        );
+        dummy.rotation.set(rx, ry + i * 0.7, (k % 2 === 0 ? 1 : -1) * 0.14);
+        const s = sc * treeScale;
+        dummy.scale.set(s, s, s);
+        dummy.updateMatrix();
+        leafCards.setMatrixAt(i * cardsPerTree + k, dummy.matrix);
+      });
+    });
+
+    fallbackGroup.add(trunks, branches, leafCards);
+
+    // assets/tree.glb が存在すれば自動で外部3D樹木モデルへ差し替え
+    loadOptionalGLB('assets/tree.glb', 7.4, (glbTree) => {
+      fallbackGroup.visible = false;
+      treePos.forEach((p, i) => {
+        const clone = glbTree.clone(true);
+        const sc = 0.88 + ((i * 0.37) % 0.26);
+        clone.position.set(p.x, 0.22, p.z);
+        clone.rotation.y = i * 1.35;
+        clone.scale.setScalar(sc);
+        this.scene.add(clone);
+      });
+    });
+  }
+
+  _buildGuardrails() {
+    const railSegments = [
+      { x: -15.7, zStart: -140, zEnd: -73 },
+      { x: -15.7, zStart: -43,  zEnd: -2 },
+      { x: -15.7, zStart: 60,   zEnd: 108 },
+      { x: 15.7,  zStart: -140, zEnd: -73 },
+      { x: 15.7,  zStart: -43,  zEnd: 28 },
+      { x: 15.7,  zStart: 60,   zEnd: 66 }
+    ];
+
+    const postCoords = [];
+    const barConfigs = [];
+    railSegments.forEach((seg) => {
+      const len = seg.zEnd - seg.zStart;
+      barConfigs.push({ x: seg.x, z: (seg.zStart + seg.zEnd) * 0.5, len });
+      for (let z = seg.zStart; z <= seg.zEnd; z += 3.2) {
+        postCoords.push({ x: seg.x, z });
+      }
+    });
+
+    const whiteSteel = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0, roughness: 0.42, metalness: 0.35
+    });
+    const postGeo = new THREE.CylinderGeometry(0.038, 0.038, 0.88, 6);
+    const posts = new THREE.InstancedMesh(postGeo, whiteSteel, postCoords.length);
+    const dummy = new THREE.Object3D();
+
+    postCoords.forEach((p, idx) => {
+      dummy.position.set(p.x, 0.54, p.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      posts.setMatrixAt(idx, dummy.matrix);
+    });
+    this.scene.add(posts);
+
+    barConfigs.forEach((b) => {
+      [0.86, 0.56].forEach((y) => {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.10, b.len), whiteSteel);
+        bar.position.set(b.x, y, b.z);
+        bar.castShadow = true;
+        this.scene.add(bar);
+      });
+    });
   }
 
   _addOverheadBlueSign(x, z, topText, bottomText, rotY) {
@@ -479,41 +623,176 @@ export class OsakaCityWorld {
     this.scene.add(group);
   }
 
-  _addParkedVehicle(x, z, rotY, colorHex, isTruck) {
-    const g = new THREE.Group();
-    g.position.set(x, 0, z);
-    g.rotation.y = rotY;
+  _buildParkedVehicles() {
+    const specs = [
+      { x: -13.8, z: -22, rotY: Math.PI, color: 0x2b5c8f, type: 'sedan' },
+      { x: -13.8, z: -11, rotY: Math.PI, color: 0xe6a119, type: 'dump' },
+      { x:  13.8, z: -28, rotY: 0,       color: 0xe2e8f0, type: 'van' },
+      { x:  13.8, z:  12, rotY: 0,       color: 0x374151, type: 'sedan' },
+      { x: -13.8, z:  74, rotY: Math.PI, color: 0xd97706, type: 'dump' }
+    ];
 
-    const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.38, metalness: 0.3 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x263544, roughness: 0.15, metalness: 0.6 });
-    const tireMat = new THREE.MeshStandardMaterial({ color: 0x181a1d, roughness: 0.9 });
+    const carSlots = [];
+    const truckSlots = [];
 
-    if (isTruck) {
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.8, 1.8), bodyMat);
-      cab.position.set(0, 1.35, -1.7);
-      cab.castShadow = true;
-      const bed = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.2, 3.6), new THREE.MeshStandardMaterial({ color: 0x737d87, roughness: 0.7 }));
-      bed.position.set(0, 1.15, 1.0);
-      bed.castShadow = true;
-      g.add(cab, bed);
-    } else {
-      const lower = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.8, 4.2), bodyMat);
-      lower.position.y = 0.72;
-      lower.castShadow = true;
-      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.68, 2.2), glassMat);
-      cabin.position.set(0, 1.42, 0.15);
-      g.add(lower, cabin);
-    }
+    specs.forEach((sp) => {
+      const g = this._createDetailedVehicleMesh(sp.type, sp.color);
+      g.position.set(sp.x, 0, sp.z);
+      g.rotation.y = sp.rotY;
+      this.scene.add(g);
 
-    [[-0.88, -1.3], [0.88, -1.3], [-0.88, 1.3], [0.88, 1.3]].forEach(([tx, tz]) => {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.25, 10), tireMat);
-      wheel.rotation.z = Math.PI / 2;
-      wheel.position.set(tx, 0.36, tz);
-      g.add(wheel);
+      this._addCollider3D(sp.x - 1.25, sp.x + 1.25, 0, 2.5, sp.z - 2.7, sp.z + 2.7, true);
+
+      if (sp.type === 'dump') {
+        truckSlots.push({ spec: sp, fallback: g });
+      } else {
+        carSlots.push({ spec: sp, fallback: g });
+      }
     });
 
-    this.scene.add(g);
-    this._addCollider3D(x - 1.2, x + 1.2, 0, 2.5, z - 2.6, z + 2.6, true);
+    // assets/car.glb・assets/truck.glb が存在すれば自動で差し替え
+    loadOptionalGLB('assets/car.glb', 1.55, (glbCar) => {
+      carSlots.forEach(({ spec, fallback }) => {
+        fallback.visible = false;
+        const clone = glbCar.clone(true);
+        clone.position.set(spec.x, 0.02, spec.z);
+        clone.rotation.y = spec.rotY;
+        this.scene.add(clone);
+      });
+    });
+
+    loadOptionalGLB('assets/truck.glb', 2.35, (glbTruck) => {
+      truckSlots.forEach(({ spec, fallback }) => {
+        fallback.visible = false;
+        const clone = glbTruck.clone(true);
+        clone.position.set(spec.x, 0.02, spec.z);
+        clone.rotation.y = spec.rotY;
+        this.scene.add(clone);
+      });
+    });
+  }
+
+  _createDetailedVehicleMesh(type, colorHex) {
+    const g = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.34, metalness: 0.38 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x1d2d3d, roughness: 0.12, metalness: 0.72 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x1f242a, roughness: 0.75 });
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.3, metalness: 0.8 });
+    const headLightMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+    const tailLightMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
+
+    if (type === 'dump') {
+      // 工事用2tダンプトラック
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.35, 5.1), trimMat);
+      chassis.position.set(0, 0.56, 0.1);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.96, 1.55, 1.65), bodyMat);
+      cab.position.set(0, 1.48, -1.62);
+      cab.castShadow = true;
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.68, 0.08), glassMat);
+      windshield.position.set(0, 1.72, -2.44);
+      const grille = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.35, 0.08), trimMat);
+      grille.position.set(0, 1.02, -2.44);
+
+      const bedMat = new THREE.MeshStandardMaterial({ color: 0x5c6670, roughness: 0.62, metalness: 0.45 });
+      const bedFloor = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.22, 3.25), bedMat);
+      bedFloor.position.set(0, 0.88, 0.98);
+      const bedFront = new THREE.Mesh(new THREE.BoxGeometry(2.04, 1.15, 0.14), bedMat);
+      bedFront.position.set(0, 1.46, -0.58);
+      const bedBack = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.68, 0.12), bedMat);
+      bedBack.position.set(0, 1.24, 2.55);
+      [-0.96, 0.96].forEach((sx) => {
+        const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.68, 3.25), bedMat);
+        sideWall.position.set(sx, 1.24, 0.98);
+        sideWall.castShadow = true;
+        g.add(sideWall);
+      });
+      g.add(chassis, cab, windshield, grille, bedFloor, bedFront, bedBack);
+
+      // ヘッドライト・テールライト
+      [-0.72, 0.72].forEach((lx) => {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.06), headLightMat);
+        hl.position.set(lx, 0.92, -2.46);
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.06), tailLightMat);
+        tl.position.set(lx, 0.72, 2.66);
+        g.add(hl, tl);
+      });
+    } else if (type === 'van') {
+      // 白の商用ワンボックスバン
+      const lower = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.88, 4.55), bodyMat);
+      lower.position.set(0, 0.80, 0);
+      lower.castShadow = true;
+      const upper = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.76, 4.20), bodyMat);
+      upper.position.set(0, 1.56, 0.10);
+      upper.castShadow = true;
+      const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(1.77, 0.52, 3.70), glassMat);
+      sideGlass.position.set(0, 1.54, 0.14);
+      const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.58, 0.08), glassMat);
+      frontGlass.position.set(0, 1.54, -2.02);
+      frontGlass.rotation.x = 0.22;
+      const fBumper = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.28, 0.16), trimMat);
+      fBumper.position.set(0, 0.44, -2.26);
+      const rBumper = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.28, 0.16), trimMat);
+      rBumper.position.set(0, 0.44, 2.26);
+      g.add(lower, upper, sideGlass, frontGlass, fBumper, rBumper);
+
+      [-0.66, 0.66].forEach((lx) => {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.16, 0.06), headLightMat);
+        hl.position.set(lx, 0.84, -2.29);
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.34, 0.06), tailLightMat);
+        tl.position.set(lx, 0.94, 2.29);
+        g.add(hl, tl);
+      });
+    } else {
+      // セダン乗用車
+      const lower = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.64, 4.45), bodyMat);
+      lower.position.set(0, 0.66, 0);
+      lower.castShadow = true;
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.56, 2.15), bodyMat);
+      roof.position.set(0, 1.24, 0.15);
+      roof.castShadow = true;
+      const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(1.60, 0.42, 1.85), glassMat);
+      sideGlass.position.set(0, 1.22, 0.15);
+      const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.52, 0.08), glassMat);
+      frontGlass.position.set(0, 1.18, -0.96);
+      frontGlass.rotation.x = 0.48;
+      const rearGlass = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.48, 0.08), glassMat);
+      rearGlass.position.set(0, 1.18, 1.26);
+      rearGlass.rotation.x = -0.45;
+      const fBumper = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.24, 0.14), trimMat);
+      fBumper.position.set(0, 0.40, -2.22);
+      const rBumper = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.24, 0.14), trimMat);
+      rBumper.position.set(0, 0.40, 2.22);
+      g.add(lower, roof, sideGlass, frontGlass, rearGlass, fBumper, rBumper);
+
+      [-0.66, 0.66].forEach((lx) => {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.06), headLightMat);
+        hl.position.set(lx, 0.72, -2.24);
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.14, 0.06), tailLightMat);
+        tl.position.set(lx, 0.74, 2.24);
+        g.add(hl, tl);
+      });
+    }
+
+    // 4輪タイヤ＋シルバーホイール
+    const wheelR = type === 'dump' ? 0.42 : 0.35;
+    const wheelGeo = new THREE.CylinderGeometry(wheelR, wheelR, 0.24, 14);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const hubGeo = new THREE.CylinderGeometry(wheelR * 0.55, wheelR * 0.55, 0.26, 10);
+    hubGeo.rotateZ(Math.PI / 2);
+
+    const zOffsets = type === 'dump' ? [-1.52, 1.48] : [-1.35, 1.35];
+    const xOffset = type === 'dump' ? 0.94 : 0.88;
+    zOffsets.forEach((tz) => {
+      [-xOffset, xOffset].forEach((tx) => {
+        const tire = new THREE.Mesh(wheelGeo, trimMat);
+        tire.position.set(tx, wheelR, tz);
+        const hub = new THREE.Mesh(hubGeo, rimMat);
+        hub.position.set(tx, wheelR, tz);
+        g.add(tire, hub);
+      });
+    });
+
+    return g;
   }
 
   _getBuildingFacade(slot, w, h) {
@@ -624,6 +903,16 @@ export class OsakaCityWorld {
     fenceEast.castShadow = true;
     this.scene.add(fenceEast);
     this._addCollider3D(-16.5, -15.9, 0, 2.6, 19.5, 35.5, true);
+
+    // 工事ゲート脇の案内立て看板
+    const noticeMat = new THREE.MeshStandardMaterial({
+      map: createWorkNoticeTexture(), roughness: 0.45
+    });
+    const noticeBoard = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.65, 0.08), noticeMat);
+    noticeBoard.position.set(-15.5, 0.95, 19.6);
+    noticeBoard.rotation.y = Math.PI * 0.22;
+    noticeBoard.castShadow = true;
+    this.scene.add(noticeBoard);
 
     this._addTrafficCones([
       [-16.4, 3.0], [-16.4, 17.5], [-20.0, 1.6], [-38.0, 35.0]
