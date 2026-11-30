@@ -5,7 +5,7 @@ import {
   createRoadTexture,
   createCrosswalkTexture,
   createSidewalkTexture,
-  createBuildingFacadeTexture,
+  createFacadeMaterial,
   createShopfrontTexture,
   createFenceTexture,
   createRoadSignTexture,
@@ -15,7 +15,7 @@ import {
   createContainerTextures,
   createHazardTexture,
   createMetalTexture
-} from './textures.js?v=5';
+} from './textures.js?v=6';
 
 export class OsakaCityWorld {
   constructor(scene) {
@@ -24,13 +24,12 @@ export class OsakaCityWorld {
     this.zones = [];
     this.parkingZones = [];
     this.platforms = [];
-    this.colliders3D = []; // 3D衝突データ（走行・ブーム・吊り荷すべてに適用）
+    this.colliders3D = [];
     this.waterMeshes = [];
     this.envTime = 0;
 
     this.parkingTex = createParkingMarkingTexture();
 
-    // 課題状態（心斎橋〜道頓堀・難波 南区画）
     this.missions = {
       dotonbori: {
         title: '道頓堀 工事区画',
@@ -49,8 +48,6 @@ export class OsakaCityWorld {
       }
     };
 
-    // 方位統一：北 = -Z（梅田・心斎橋）、南 = +Z（道頓堀・難波・通天閣）
-    // heading: 0 = 北向き(-Z), Math.PI = 南向き(+Z), -Math.PI/2 = 東向き(+X), Math.PI/2 = 西向き(-X)
     this.spawnPoints = {
       midosuji: { x: 0, z: -42, heading: Math.PI, name: '御堂筋(心斎橋)' },
       dotonbori: { x: -21, z: 8, heading: Math.PI * 0.9, name: '道頓堀 工事区画' },
@@ -68,13 +65,13 @@ export class OsakaCityWorld {
   }
 
   _setupLighting() {
-    this.scene.fog = new THREE.FogExp2(0xc9e0f2, 0.0022);
+    // 霧と環境光を抑え、sky.hdrの自然な反射と太陽光の陰影コントラストを際立たせる
+    this.scene.fog = new THREE.FogExp2(0x9ec4e2, 0.0010);
 
-    const hemi = new THREE.HemisphereLight(0xf0f7ff, 0x5c646d, 0.85);
+    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x3b424c, 0.35);
     this.scene.add(hemi);
 
-    // 快晴昼間の太陽（やや南西からの斜光でビルと並木の立体感を演出）
-    this.sun = new THREE.DirectionalLight(0xfffaf0, 2.35);
+    this.sun = new THREE.DirectionalLight(0xfff4e0, 1.95);
     this.sun.position.set(48, 95, 36);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.width = 2048;
@@ -134,7 +131,6 @@ export class OsakaCityWorld {
     }
   }
 
-  // フックカメラ描画時のみ吊り荷を半透明にして床とターゲット枠を透視可能にする
   setCargoGhostMode(cargo, isGhost) {
     if (!cargo) return;
     cargo.bodyMat.transparent = isGhost;
@@ -153,7 +149,7 @@ export class OsakaCityWorld {
     this.colliders3D.push({ minX, maxX, minY, maxY, minZ, maxZ, driveOnly });
   }
 
-  // 3層構造ビル（1階明るい店舗＋中層外壁＋屋上塔屋・室外機・パラペット）
+  // 3層構造ビル（1階店舗＋ambientCG実写外壁の中層部＋屋上塔屋・室外機）
   _addLayeredBuilding(x, z, w, h, d, facadeMat, shopMat, roofMat, registerCollider = true) {
     const group = new THREE.Group();
     group.position.set(x, 0, z);
@@ -161,36 +157,27 @@ export class OsakaCityWorld {
     const shopH = Math.min(4.2, h * 0.25);
     const bodyH = Math.max(4.0, h - shopH);
 
-    // 1階店舗層
     const shopMesh = new THREE.Mesh(new THREE.BoxGeometry(w, shopH, d), shopMat);
     shopMesh.position.y = shopH * 0.5;
     shopMesh.castShadow = true;
     shopMesh.receiveShadow = true;
     group.add(shopMesh);
 
-    // 庇（ひさし）
-    const awning = new THREE.Mesh(
-      new THREE.BoxGeometry(w + 0.45, 0.28, d + 0.45),
-      roofMat
-    );
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(w + 0.45, 0.28, d + 0.45), roofMat);
     awning.position.y = shopH;
     group.add(awning);
 
-    // 中層〜高層部
     const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(w - 0.15, bodyH, d - 0.15), facadeMat);
     bodyMesh.position.y = shopH + bodyH * 0.5;
     bodyMesh.castShadow = true;
     bodyMesh.receiveShadow = true;
     group.add(bodyMesh);
 
-    // 屋上パラペット縁＆塔屋・空調機
     const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.7, d + 0.1), roofMat);
     cap.position.y = h + 0.35;
     group.add(cap);
 
-    const pentW = w * 0.36;
-    const pentD = d * 0.36;
-    const pent = new THREE.Mesh(new THREE.BoxGeometry(pentW, 2.8, pentD), roofMat);
+    const pent = new THREE.Mesh(new THREE.BoxGeometry(w * 0.36, 2.8, d * 0.36), roofMat);
     pent.position.set(w * 0.12, h + 1.8, -d * 0.1);
     pent.castShadow = true;
     group.add(pent);
@@ -216,7 +203,6 @@ export class OsakaCityWorld {
     this.asphaltMat = createAsphaltMaterial(42, 42);
     this.concreteMat = createConcreteMaterial(3, 3);
 
-    // 地面を道頓堀川（Z = 38〜56）の南北に分割して川面を自然に掘り下げる
     const northGround = new THREE.Mesh(new THREE.PlaneGeometry(360, 238), this.asphaltMat);
     northGround.rotation.x = -Math.PI / 2;
     northGround.position.set(0, 0, -81);
@@ -229,7 +215,6 @@ export class OsakaCityWorld {
     southGround.receiveShadow = true;
     this.scene.add(southGround);
 
-    // 御堂筋 幹線車道（幅20m・南北340m）
     const roadMat = new THREE.MeshStandardMaterial({
       map: createRoadTexture(26), roughness: 0.78, metalness: 0.05
     });
@@ -239,7 +224,6 @@ export class OsakaCityWorld {
     midosujiMain.receiveShadow = true;
     this.scene.add(midosujiMain);
 
-    // 側道（東西両脇・幅3.6m）
     const sideRoadMat = new THREE.MeshStandardMaterial({ color: 0x353b42, roughness: 0.84 });
     [-13.8, 13.8].forEach((x) => {
       const sr = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 340), sideRoadMat);
@@ -249,7 +233,6 @@ export class OsakaCityWorld {
       this.scene.add(sr);
     });
 
-    // 交差する大通り（長堀通 Z=-58、難波千日前通 Z=+124）
     const crossRoadMat = new THREE.MeshStandardMaterial({
       map: createRoadTexture(16), roughness: 0.8
     });
@@ -262,18 +245,14 @@ export class OsakaCityWorld {
       this.scene.add(cr);
     });
 
-    // 段差付き歩道（インターロッキング＋点字ブロック）
     const sidewalkMat = new THREE.MeshStandardMaterial({
       map: createSidewalkTexture(2, 46), roughness: 0.85
     });
     const sidewalkSegments = [
-      // 北側（長堀通より北）
       { x: -18.2, z: -118, w: 5.0, d: 100 },
       { x: 18.2, z: -118, w: 5.0, d: 100 },
-      // 中間（長堀通〜道頓堀川：西側は工事区画入口を開ける）
       { x: -18.2, z: -24, w: 5.0, d: 48 },
       { x: 18.2, z: -5, w: 5.0, d: 86 },
-      // 南側（道頓堀川〜難波通：東側は資材ヤード入口を開ける）
       { x: -18.2, z: 86, w: 5.0, d: 58 },
       { x: 18.2, z: 62, w: 5.0, d: 10 }
     ];
@@ -284,7 +263,6 @@ export class OsakaCityWorld {
       this.scene.add(sw);
     });
 
-    // 植樹帯の中央縁石（イチョウ並木が並ぶ帯）
     const curbMat = new THREE.MeshStandardMaterial({ color: 0xbac1c8, roughness: 0.8 });
     [-11.0, 11.0].forEach((x) => {
       [
@@ -299,7 +277,6 @@ export class OsakaCityWorld {
       });
     });
 
-    // 横断歩道（長堀通・道頓堀橋手前・難波通）
     const cwMat = new THREE.MeshBasicMaterial({
       map: createCrosswalkTexture(), transparent: true, opacity: 0.92
     });
@@ -324,24 +301,33 @@ export class OsakaCityWorld {
     this.scene.add(river);
     this.waterMeshes.push(river);
 
-    // 南北コンクリート護岸壁＆とんぼりリバーウォーク遊歩道
-    const bankNorth = new THREE.Mesh(new THREE.BoxGeometry(340, 2.2, 2.0), this.concreteMat);
-    bankNorth.position.set(0, -0.75, 37.5);
-    bankNorth.receiveShadow = true;
-    this.scene.add(bankNorth);
+    // 護岸壁を道頓堀橋の左右（X = ±19.8 以遠）に分割配置し、橋上道路を貫通しないように修正
+    const bankConfigs = [
+      { x: -94.9, z: 37.5, w: 150.2 },
+      { x:  94.9, z: 37.5, w: 150.2 },
+      { x: -94.9, z: 56.5, w: 150.2 },
+      { x:  94.9, z: 56.5, w: 150.2 }
+    ];
+    bankConfigs.forEach((b) => {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(b.w, 1.5, 1.8), this.concreteMat);
+      wall.position.set(b.x, -0.4, b.z);
+      wall.receiveShadow = true;
+      this.scene.add(wall);
+    });
 
-    const bankSouth = new THREE.Mesh(new THREE.BoxGeometry(340, 2.2, 2.0), this.concreteMat);
-    bankSouth.position.set(0, -0.75, 56.5);
-    bankSouth.receiveShadow = true;
-    this.scene.add(bankSouth);
+    // 橋の桁下構造（橋の下側のコンクリート壁）
+    [37.5, 56.5].forEach((z) => {
+      const underWall = new THREE.Mesh(new THREE.BoxGeometry(39.6, 1.1, 1.4), this.concreteMat);
+      underWall.position.set(0, -0.9, z);
+      this.scene.add(underWall);
+    });
 
-    // 川への転落防止（橋の幅 X=-19〜+19 を除いて東西の川を走行禁止に）
     this._addCollider3D(-170, -19.5, -2, 1.5, 37.5, 56.5, true);
     this._addCollider3D(19.5, 170, -2, 1.5, 37.5, 56.5, true);
 
-    // 道頓堀橋（御堂筋が川を跨ぐコンクリート橋＆欄干）
+    // 道頓堀橋の路面床版（上面 Y = +0.02 で前後道路と段差なし）
     const bridgeSlab = new THREE.Mesh(new THREE.BoxGeometry(40, 0.7, 20), this.concreteMat);
-    bridgeSlab.position.set(0, -0.34, 47);
+    bridgeSlab.position.set(0, -0.33, 47);
     bridgeSlab.receiveShadow = true;
     this.scene.add(bridgeSlab);
 
@@ -356,7 +342,6 @@ export class OsakaCityWorld {
   }
 
   _buildStreetDetails() {
-    // 1. 多層葉の御堂筋イチョウ並木（InstancedMeshで超軽量・自然な樹形）
     const treePos = [];
     for (let z = -140; z <= 110; z += 13) {
       if ((z > -72 && z < -44) || (z > 30 && z < 64)) continue;
@@ -367,8 +352,8 @@ export class OsakaCityWorld {
     const trunkGeo = new THREE.CylinderGeometry(0.20, 0.30, 3.8, 7);
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x524234, roughness: 0.92 });
     const leafGeo = new THREE.DodecahedronGeometry(1.55, 1);
-    const leafMatA = new THREE.MeshStandardMaterial({ color: 0xe2b126, roughness: 0.78 });
-    const leafMatB = new THREE.MeshStandardMaterial({ color: 0xc9961c, roughness: 0.82 });
+    const leafMatA = new THREE.MeshStandardMaterial({ color: 0xdda822, roughness: 0.78 });
+    const leafMatB = new THREE.MeshStandardMaterial({ color: 0xb88618, roughness: 0.82 });
 
     const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treePos.length);
     const leavesA = new THREE.InstancedMesh(leafGeo, leafMatA, treePos.length * 3);
@@ -384,7 +369,6 @@ export class OsakaCityWorld {
       dummy.updateMatrix();
       trunks.setMatrixAt(i, dummy.matrix);
 
-      // 3層の明るい黄金葉
       const offsetsA = [[0, 5.2, 0, 1.25], [-0.9, 4.3, 0.6, 0.95], [0.85, 4.5, -0.5, 0.92]];
       offsetsA.forEach(([ox, oy, oz, sc], k) => {
         dummy.position.set(p.x + ox, oy, p.z + oz);
@@ -394,7 +378,6 @@ export class OsakaCityWorld {
         leavesA.setMatrixAt(i * 3 + k, dummy.matrix);
       });
 
-      // 2層の陰影葉
       const offsetsB = [[0.7, 4.1, 0.7, 0.88], [-0.7, 5.6, -0.5, 0.82]];
       offsetsB.forEach(([ox, oy, oz, sc], k) => {
         dummy.position.set(p.x + ox, oy, p.z + oz);
@@ -406,7 +389,6 @@ export class OsakaCityWorld {
     });
     this.scene.add(trunks, leavesA, leavesB);
 
-    // 2. 街灯＆ガードレール（InstancedMesh）
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x697480, roughness: 0.4, metalness: 0.7 });
     const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff8e1 });
     const polePositions = [];
@@ -436,13 +418,11 @@ export class OsakaCityWorld {
     });
     this.scene.add(poles, arms, lamps);
 
-    // 3. 日本の青看板（方面案内標識）と信号機
     this._addOverheadBlueSign(-11.2, -32, '難波・道頓堀', '↑  千日前', Math.PI);
     this._addOverheadBlueSign(11.2, 24, '心斎橋・本町', '↑  梅田', 0);
     this._addTrafficLight(10.8, -46, Math.PI);
     this._addTrafficLight(-10.8, 30, Math.PI);
 
-    // 4. 御堂筋沿いの停車車両（生活感・スケール基準）
     this._addParkedVehicle(-13.8, -18, Math.PI, 0x2b5c8f, false);
     this._addParkedVehicle(13.8, -28, 0, 0xd8dee4, true);
     this._addParkedVehicle(13.8, 12, 0, 0x3b424c, false);
@@ -536,68 +516,67 @@ export class OsakaCityWorld {
     this._addCollider3D(x - 1.2, x + 1.2, 0, 2.5, z - 2.6, z + 2.6, true);
   }
 
+  _getBuildingFacade(slot, w, h) {
+    const repX = Math.max(1, Math.round(w / 9));
+    const repY = Math.max(1, Math.round(h / 11));
+    if (slot === 1) {
+      return createFacadeMaterial(1, repX, repY, '#3a4d61', '#5a8ab0', 6, 7, 'glass');
+    }
+    if (slot === 2) {
+      return createFacadeMaterial(2, repX, repY, '#9aa2ab', '#3a556e', 5, 6, 'office');
+    }
+    return createFacadeMaterial(3, repX, repY, '#8f8479', '#344c63', 5, 6, 'office');
+  }
+
   _buildCityBuildings() {
-    // 昼間の明るい大阪オフィス・商業ビル外壁バリエーション（5種）
-    const facades = [
-      new THREE.MeshStandardMaterial({ map: createBuildingFacadeTexture('#d5dce3', '#7ca8cc', 6, 12, 'office'), roughness: 0.55, metalness: 0.18 }),
-      new THREE.MeshStandardMaterial({ map: createBuildingFacadeTexture('#d9cfc1', '#6e96b8', 5, 10, 'office'), roughness: 0.65, metalness: 0.12 }),
-      new THREE.MeshStandardMaterial({ map: createBuildingFacadeTexture('#4d647a', '#8ab8db', 8, 14, 'glass'), roughness: 0.28, metalness: 0.55 }),
-      new THREE.MeshStandardMaterial({ map: createBuildingFacadeTexture('#bcc5ce', '#6389ab', 6, 11, 'office'), roughness: 0.60, metalness: 0.2 }),
-      new THREE.MeshStandardMaterial({ map: createBuildingFacadeTexture('#c8bdb3', '#5c82a3', 5, 9, 'office'), roughness: 0.70, metalness: 0.12 })
-    ];
     const shops = [
       new THREE.MeshStandardMaterial({ map: createShopfrontTexture('#1d4ed8'), roughness: 0.35 }),
       new THREE.MeshStandardMaterial({ map: createShopfrontTexture('#991b1b'), roughness: 0.35 }),
       new THREE.MeshStandardMaterial({ map: createShopfrontTexture('#0f766e'), roughness: 0.35 }),
       new THREE.MeshStandardMaterial({ map: createShopfrontTexture('#374151'), roughness: 0.35 })
     ];
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0x8c949e, roughness: 0.8 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x6f7782, roughness: 0.8 });
 
-    // 御堂筋 西側（道頓堀工事区画 Z=0〜36 を切り抜いて配置）
     const westBlocks = [
-      { x: -32, z: -124, w: 20, h: 36, d: 22, f: 2, s: 0 },
-      { x: -32, z: -98,  w: 20, h: 30, d: 22, f: 0, s: 3 },
-      { x: -32, z: -76,  w: 20, h: 42, d: 18, f: 1, s: 1 },
-      { x: -32, z: -34,  w: 20, h: 32, d: 22, f: 3, s: 2 },
-      { x: -32, z: -12,  w: 20, h: 26, d: 18, f: 0, s: 0 },
-      // 工事区画の奥（西側壁面：ここがブーム貫通ストッパーの壁になる）
-      { x: -56, z: 16,   w: 18, h: 34, d: 34, f: 2, s: 3 },
-      // 道頓堀川より南（難波西側）
-      { x: -32, z: 72,   w: 20, h: 28, d: 22, f: 4, s: 1 },
-      { x: -32, z: 98,   w: 20, h: 36, d: 24, f: 1, s: 0 },
-      { x: -32, z: 146,  w: 22, h: 38, d: 22, f: 2, s: 3 }
+      { x: -32, z: -124, w: 20, h: 36, d: 22, slot: 1, s: 0 },
+      { x: -32, z: -98,  w: 20, h: 30, d: 22, slot: 2, s: 3 },
+      { x: -32, z: -76,  w: 20, h: 42, d: 18, slot: 3, s: 1 },
+      { x: -32, z: -34,  w: 20, h: 32, d: 22, slot: 1, s: 2 },
+      { x: -32, z: -12,  w: 20, h: 26, d: 18, slot: 2, s: 0 },
+      { x: -56, z: 16,   w: 18, h: 34, d: 34, slot: 1, s: 3 },
+      { x: -32, z: 72,   w: 20, h: 28, d: 22, slot: 3, s: 1 },
+      { x: -32, z: 98,   w: 20, h: 36, d: 24, slot: 2, s: 0 },
+      { x: -32, z: 146,  w: 22, h: 38, d: 22, slot: 1, s: 3 }
     ];
 
-    // 御堂筋 東側（難波資材ヤード Z=68〜112 を切り抜いて配置）
     const eastBlocks = [
-      { x: 32, z: -124, w: 20, h: 40, d: 22, f: 0, s: 2 },
-      { x: 32, z: -98,  w: 20, h: 34, d: 22, f: 2, s: 0 },
-      { x: 32, z: -76,  w: 20, h: 28, d: 18, f: 4, s: 1 },
-      { x: 32, z: -34,  w: 20, h: 38, d: 22, f: 1, s: 3 },
-      { x: 32, z: -8,   w: 20, h: 30, d: 22, f: 2, s: 0 },
-      { x: 32, z: 20,   w: 20, h: 24, d: 24, f: 4, s: 1 },
-      // 難波資材ヤードの奥（東側壁面）
-      { x: 58, z: 90,   w: 18, h: 32, d: 42, f: 3, s: 2 },
-      { x: 32, z: 146,  w: 22, h: 42, d: 22, f: 0, s: 1 }
+      { x: 32, z: -124, w: 20, h: 40, d: 22, slot: 2, s: 2 },
+      { x: 32, z: -98,  w: 20, h: 34, d: 22, slot: 1, s: 0 },
+      { x: 32, z: -76,  w: 20, h: 28, d: 18, slot: 3, s: 1 },
+      { x: 32, z: -34,  w: 20, h: 38, d: 22, slot: 2, s: 3 },
+      { x: 32, z: -8,   w: 20, h: 30, d: 22, slot: 1, s: 0 },
+      { x: 32, z: 20,   w: 20, h: 24, d: 24, slot: 3, s: 1 },
+      { x: 58, z: 90,   w: 18, h: 32, d: 42, slot: 2, s: 2 },
+      { x: 32, z: 146,  w: 22, h: 42, d: 22, slot: 1, s: 1 }
     ];
 
     [...westBlocks, ...eastBlocks].forEach((b) => {
-      this._addLayeredBuilding(b.x, b.z, b.w, b.h, b.d, facades[b.f], shops[b.s], roofMat, true);
+      const fMat = this._getBuildingFacade(b.slot, b.w, b.h);
+      this._addLayeredBuilding(b.x, b.z, b.w, b.h, b.d, fMat, shops[b.s], roofMat, true);
     });
 
-    // 道頓堀川沿いの商業雑居ビル＋縦横カラフル看板群（大阪らしさの核心）
     const riverBuildings = [
-      { x: 52,  z: 28, w: 14, h: 22, d: 14, f: 4, s: 1 },
-      { x: 68,  z: 28, w: 14, h: 26, d: 14, f: 1, s: 0 },
-      { x: 52,  z: 66, w: 14, h: 24, d: 14, f: 0, s: 1 },
-      { x: 68,  z: 66, w: 14, h: 28, d: 14, f: 2, s: 2 },
-      { x: -52, z: 66, w: 16, h: 26, d: 14, f: 3, s: 1 }
+      { x: 52,  z: 28, w: 14, h: 22, d: 14, slot: 3, s: 1 },
+      { x: 68,  z: 28, w: 14, h: 26, d: 14, slot: 2, s: 0 },
+      { x: 52,  z: 66, w: 14, h: 24, d: 14, slot: 2, s: 1 },
+      { x: 68,  z: 66, w: 14, h: 28, d: 14, slot: 1, s: 2 },
+      { x: -52, z: 66, w: 16, h: 26, d: 14, slot: 3, s: 1 }
     ];
     riverBuildings.forEach((b) => {
-      this._addLayeredBuilding(b.x, b.z, b.w, b.h, b.d, facades[b.f], shops[b.s], roofMat, true);
+      const fMat = this._getBuildingFacade(b.slot, b.w, b.h);
+      this._addLayeredBuilding(b.x, b.z, b.w, b.h, b.d, fMat, shops[b.s], roofMat, true);
     });
 
-    // 道頓堀・難波の商業看板群（完全オリジナル意匠・縦型＆横型）
     const signs = [
       { x: 21.8, y: 12.5, z: 24, w: 0.4, h: 7.5, d: 3.6, bg: '#c81e1e', ac: '#fbbf24', txt: '道頓堀', v: true },
       { x: 21.8, y: 11.0, z: 15, w: 0.4, h: 6.2, d: 3.2, bg: '#1d4ed8', ac: '#38bdf8', txt: '大阪名物', v: true },
@@ -621,7 +600,6 @@ export class OsakaCityWorld {
   }
 
   _buildDotonboriSite() {
-    // ブース1：道頓堀 工事区画（西側ポケット X=-45〜-16, Z=0〜36）
     const fenceMat = new THREE.MeshStandardMaterial({
       map: createFenceTexture(8), roughness: 0.65
     });
@@ -629,7 +607,6 @@ export class OsakaCityWorld {
       map: createFenceTexture(4), roughness: 0.65
     });
 
-    // 白い仮囲い鋼板フェンス（北側・西側・御堂筋沿いの南半分。北側ゲートから進入可能）
     const fenceNorth = new THREE.Mesh(new THREE.BoxGeometry(26, 2.6, 0.25), fenceMat);
     fenceNorth.position.set(-32, 1.3, 0.5);
     fenceNorth.castShadow = true;
@@ -648,15 +625,12 @@ export class OsakaCityWorld {
     this.scene.add(fenceEast);
     this._addCollider3D(-16.5, -15.9, 0, 2.6, 19.5, 35.5, true);
 
-    // カラーコーン（現場ゲート両脇）
     this._addTrafficCones([
       [-16.4, 3.0], [-16.4, 17.5], [-20.0, 1.6], [-38.0, 35.0]
     ]);
 
-    // ベスト停車枠 (-26, 17)
     this._createParkingZone('dotonbori', -26, 17, Math.PI * 0.9);
 
-    // 川沿いの橋梁架台（高さ4.2m・中心 -28, 31）
     const bx = -28;
     const bz = 31;
     const bh = 4.2;
@@ -676,11 +650,9 @@ export class OsakaCityWorld {
     this.platforms.push({ x: bx, z: bz, halfW: 5.0, halfD: 3.75, topY: bh });
     this._addCollider3D(bx - 5.0, bx + 5.0, 0, bh, bz - 3.75, bz + 3.75, true);
 
-    // ターゲット枠2箇所（停車枠(-26,17)から距離14.1m / 11.4m）
     this._createTargetZone('dotonbori', 'doton_steel', -28, bh, 31, 7.2, 3.6, 0xf0b429);
     this._createTargetZone('dotonbori', 'doton_sign', -37, 0, 21, 4.4, 6.2, 0x38bdf8);
 
-    // 荷物2点（停車枠(-26,17)から距離11.2m / 11.7m）
     this._addCargo({
       name: '橋梁鉄骨',
       areaId: 'dotonbori',
@@ -712,7 +684,6 @@ export class OsakaCityWorld {
   }
 
   _buildNambaYard() {
-    // ブース2：難波 資材ヤード（東側ポケット X=16〜47, Z=68〜112）
     const fenceMat = new THREE.MeshStandardMaterial({
       map: createFenceTexture(8), roughness: 0.65
     });
@@ -733,14 +704,12 @@ export class OsakaCityWorld {
       [16.5, 72], [16.5, 92], [16.5, 109]
     ]);
 
-    // ベスト停車枠 (27, 89)
     this._createParkingZone('namba', 27, 89, -Math.PI / 2);
 
-    // 大型トレーラー荷台（高さ1.6m・停車枠から北側12m）
     const tx = 29;
     const tz = 76;
     const darkMat = new THREE.MeshStandardMaterial({ color: 0x262c34, roughness: 0.6, metalness: 0.5 });
-    const cabMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.25 });
+    const cabMat = new THREE.MeshStandardMaterial({ color: 0xd8dee4, roughness: 0.35, metalness: 0.25 });
 
     const bed = new THREE.Mesh(new THREE.BoxGeometry(11.8, 0.45, 3.2), darkMat);
     bed.position.set(tx, 1.38, tz);
@@ -755,11 +724,9 @@ export class OsakaCityWorld {
     this._addCollider3D(tx - 6.0, tx + 8.6, 0, 2.8, tz - 1.8, tz + 1.8, true);
     this.platforms.push({ x: tx, z: tz, halfW: 5.9, halfD: 1.7, topY: 1.6 });
 
-    // 荷下ろし指定枠2箇所（停車枠(27,89)から距離12.2m / 13.6m）
     this._createTargetZone('namba', 'namba_red', 24, 0, 101, 6.4, 3.6, 0xf0b429);
     this._createTargetZone('namba', 'namba_blue', 36, 0, 100, 6.4, 3.6, 0x38bdf8);
 
-    // トレーラー上のコンテナ2基
     const redCont = createContainerTextures('#992b24');
     this._addCargo({
       name: '赤コンテナ',
@@ -790,7 +757,6 @@ export class OsakaCityWorld {
       })
     });
 
-    // 自由積み上げ用コンクリートブロック（サンドボックス遊び用）
     for (let i = 0; i < 2; i++) {
       this._addCargo({
         name: `予備ブロック${i + 1}`,
@@ -823,8 +789,7 @@ export class OsakaCityWorld {
   }
 
   _buildDistantSkylineAndTsutenkaku() {
-    // 360°を囲む遠景大阪ビル群シルエット（地平線が途切れないようにする）
-    const skyMat = new THREE.MeshStandardMaterial({ color: 0x8ea3b8, roughness: 0.85 });
+    const skyMat = new THREE.MeshStandardMaterial({ color: 0x6f8499, roughness: 0.85 });
     const count = 48;
     const boxGeo = new THREE.BoxGeometry(1, 1, 1);
     const skyline = new THREE.InstancedMesh(boxGeo, skyMat, count);
@@ -835,7 +800,6 @@ export class OsakaCityWorld {
       const radius = 195 + (i % 3) * 18;
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
-      // 御堂筋の真南（通天閣が見える抜け）だけ少し低く開ける
       const isSouthAxis = Math.abs(x) < 26 && z > 120;
       const h = isSouthAxis ? 18 : 34 + ((i * 19) % 48);
       const w = 18 + ((i * 7) % 16);
@@ -849,10 +813,9 @@ export class OsakaCityWorld {
     }
     this.scene.add(skyline);
 
-    // 通天閣風タワー（正しい方位：難波のさらに南 Z = +205）
     const tower = new THREE.Group();
     tower.position.set(6, 0, 205);
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.45, metalness: 0.55 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xbec8d4, roughness: 0.45, metalness: 0.55 });
     const accentMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, emissive: 0x1d4ed8, emissiveIntensity: 0.25 });
 
     const legs = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 9.2, 24, 4), steelMat);
@@ -1003,7 +966,6 @@ export class OsakaCityWorld {
   }
 
   getWindAt(x, z, time) {
-    // 道頓堀川周辺で横風が吹く
     if (z > 4 && z < 66) {
       const speed = 5.4 + Math.sin(time * 0.65) * 2.4 + Math.cos(time * 1.3) * 0.8;
       return { wx: speed * 0.88, wz: speed * 0.46, speed };
@@ -1011,7 +973,6 @@ export class OsakaCityWorld {
     return { wx: 0, wz: 0, speed: 0 };
   }
 
-  // 走行時の2D衝突押し戻し
   resolveDriveCollision(x, z, radius = 2.3) {
     let nx = THREE.MathUtils.clamp(x, -110, 110);
     let nz = THREE.MathUtils.clamp(z, -145, 145);
@@ -1035,7 +996,6 @@ export class OsakaCityWorld {
     return { x: nx, z: nz, hit };
   }
 
-  // ブーム線分と建物の3D貫通チェック（ビル本体のみ対象・低いフェンスは越えられる）
   checkSegmentBuildingCollision(pStart, pEnd, margin = 0.45) {
     const steps = 14;
     for (let i = 1; i <= steps; i++) {
@@ -1055,7 +1015,6 @@ export class OsakaCityWorld {
     return false;
   }
 
-  // 吊り荷・フックの建物壁面押し戻し
   resolveCargoBuildingCollision(pos, halfX, halfY, halfZ) {
     let hit = false;
     for (const c of this.colliders3D) {
