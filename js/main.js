@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { setupClearDaySky } from './textures.js?v=5';
-import { CraneAudio } from './audio.js?v=5';
-import { RoughTerrainCrane } from './crane.js?v=5';
-import { OsakaCityWorld } from './world.js?v=5';
-import { CranePhysics } from './physics.js?v=5';
-import { CraneUI } from './ui.js?v=5';
+import { setupClearDaySky } from './textures.js?v=6';
+import { CraneAudio } from './audio.js?v=6';
+import { RoughTerrainCrane } from './crane.js?v=6';
+import { OsakaCityWorld } from './world.js?v=6';
+import { CranePhysics } from './physics.js?v=6';
+import { CraneUI } from './ui.js?v=6';
 
 const container = document.getElementById('canvas-container');
 const hookBox = document.getElementById('hookcam-box');
@@ -18,11 +18,10 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 0.92;
 container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-// 快晴の空＆環境反射（assets/sky.hdr があれば自動でPoly Haven実写HDRIに切替）
 setupClearDaySky(scene, renderer);
 
 const audio = new CraneAudio();
@@ -65,12 +64,10 @@ function animate(now) {
   const fullW = window.innerWidth;
   const fullH = window.innerHeight;
 
-  // 1. キャビン一人称メイン視点（荷物は不透明）
   renderer.setScissorTest(false);
   renderer.setViewport(0, 0, fullW, fullH);
   renderer.render(scene, crane.camera);
 
-  // 2. フックカメラ（作業モード中のみ描画・吊り荷を半透明にして床と枠を透視）
   if (started && physics.mode === 'work' && !hookBox.classList.contains('hidden')) {
     const rect = hookBox.getBoundingClientRect();
     const headerH = 16;
