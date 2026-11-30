@@ -39,6 +39,7 @@ export class CraneUI {
     this.elGear = document.getElementById('btn-gear');
     this.elAccel = document.getElementById('btn-accel');
     this.elHookBox = document.getElementById('hookcam-box');
+    this.elHookHeight = document.getElementById('hookcam-height');
 
     this.elMissionBox = document.getElementById('mission-box');
     this.elMissionTitle = document.getElementById('mission-title');
@@ -96,7 +97,6 @@ export class CraneUI {
       this.elUiWork.classList.remove('hidden');
       this.elUiDrive.classList.add('hidden');
       this.elHookBox.classList.remove('hidden');
-      // 走行ボタン入力が残らないようにクリア
       this.input.steerLeft = false;
       this.input.steerRight = false;
       this.input.accel = false;
@@ -255,7 +255,6 @@ export class CraneUI {
   _bindCameraLook() {
     const container = document.getElementById('canvas-container');
     container.addEventListener('pointerdown', (e) => {
-      // 対策A：走行モード中は画面ドラッグによる首振りを完全無効化
       if (this.physics.mode === 'drive') return;
       if (this.lookPointerId !== null) return;
       this.lookPointerId = e.pointerId;
@@ -328,7 +327,6 @@ export class CraneUI {
 
   updateHUD(dt = 0.016) {
     if (this.physics.mode === 'drive') {
-      // 対策A：走行モード中は目線を常に真正面(0°)へ完全固定
       this.camYaw = 0;
       this.camPitch = 0.04;
     } else {
@@ -372,6 +370,9 @@ export class CraneUI {
     const kmh = Math.abs(this.physics.speed) * 3.6;
     this.valSpeed.textContent = `${Math.round(kmh)} km/h`;
 
+    // フックカメラ枠内の床までの残り高さ表示
+    this.elHookHeight.textContent = `高 ${this.physics.hookClearance.toFixed(1)}m`;
+
     const mission = this.world.missions[areaId];
     if (mission) {
       this.elMissionBox.classList.remove('hidden');
@@ -381,19 +382,14 @@ export class CraneUI {
       const parked = this.world.isInParkingZone(areaId);
       this.elMissionParking.classList.toggle('hidden', !parked);
 
-      if (mission.sandbox) {
-        this.elMissionProgress.textContent = '自由';
-        this.elMissionTimer.classList.add('hidden');
+      this.elMissionProgress.textContent = `${mission.done}/${mission.total}`;
+      if (areaId === 'namba') {
+        this.elMissionTimer.classList.remove('hidden');
+        this.elMissionTimer.textContent = mission.failed
+          ? '時間切'
+          : `${Math.ceil(mission.timeLeft)}s`;
       } else {
-        this.elMissionProgress.textContent = `${mission.done}/${mission.total}`;
-        if (areaId === 'nanko') {
-          this.elMissionTimer.classList.remove('hidden');
-          this.elMissionTimer.textContent = mission.failed
-            ? '時間切'
-            : `${Math.ceil(mission.timeLeft)}s`;
-        } else {
-          this.elMissionTimer.classList.add('hidden');
-        }
+        this.elMissionTimer.classList.add('hidden');
       }
     } else {
       this.elMissionBox.classList.add('hidden');
@@ -429,51 +425,62 @@ export class CraneUI {
     const ctx = this.minimapCtx;
     const w = this.minimapCanvas.width;
     const h = this.minimapCanvas.height;
-    const mapSpan = 320;
-    const scale = w / mapSpan;
-    const toX = (wx) => w * 0.5 + wx * scale;
-    const toY = (wz) => h * 0.5 + wz * scale;
+
+    // 方位統一：北(-Z)が上、南(+Z)が下（心斎橋〜道頓堀〜難波）
+    const toX = (wx) => w * 0.5 + (wx / 160) * w;
+    const toY = (wz) => ((wz + 145) / 295) * h;
 
     ctx.fillStyle = '#0d1117';
     ctx.fillRect(0, 0, w, h);
 
-    ctx.fillStyle = '#153b50';
-    ctx.fillRect(toX(83), toY(-140), 34 * scale, 260 * scale);
-    ctx.fillRect(toX(-160), toY(112), 180 * scale, 50 * scale);
+    // 道頓堀川（Z = 38〜56）
+    ctx.fillStyle = '#1b506b';
+    ctx.fillRect(0, toY(38), w, toY(56) - toY(38));
 
-    ctx.fillStyle = '#2b323b';
-    ctx.fillRect(toX(-11), toY(-140), 22 * scale, 280 * scale);
-    ctx.fillRect(toX(-120), toY(-9), 240 * scale, 18 * scale);
+    // 御堂筋＆交差大通り（長堀通 Z=-58、難波通 Z=124）
+    ctx.fillStyle = '#2d343e';
+    ctx.fillRect(toX(-16), 0, toX(16) - toX(-16), h);
+    ctx.fillRect(0, toY(-66), w, toY(-50) - toY(-66));
+    ctx.fillRect(0, toY(116), w, toY(132) - toY(116));
 
+    // 工事区画ポケット（道頓堀・難波）
+    ctx.fillStyle = '#232a33';
+    ctx.fillRect(toX(-45), toY(0), toX(-16) - toX(-45), toY(36) - toY(0));
+    ctx.fillRect(toX(16), toY(68), toX(47) - toX(16), toY(112) - toY(68));
+
+    // 地名ラベル
     ctx.font = 'bold 9px Meiryo, sans-serif';
     ctx.fillStyle = '#9ca3af';
-    ctx.fillText('梅田', toX(-110), toY(-92));
-    ctx.fillText('道頓堀', toX(44), toY(-44));
-    ctx.fillText('南港', toX(-110), toY(64));
-    ctx.fillText('夢洲', toX(52), toY(64));
+    ctx.fillText('心斎橋', toX(-64), toY(-76));
+    ctx.fillText('道頓堀', toX(-72), toY(20));
+    ctx.fillText('難波', toX(36), toY(106));
 
+    // 停車枠
     for (const pz of this.world.parkingZones) {
       ctx.strokeStyle = pz.occupied ? '#4ade80' : '#ffffff';
-      ctx.lineWidth = 1.2;
-      ctx.strokeRect(toX(pz.x) - 3, toY(pz.z) - 3, 6, 6);
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(toX(pz.x) - 3.5, toY(pz.z) - 3.5, 7, 7);
     }
 
+    // ターゲット枠
     for (const z of this.world.zones) {
       ctx.strokeStyle = z.completed ? '#22c55e' : `#${z.baseColor.toString(16).padStart(6, '0')}`;
       ctx.lineWidth = 1.2;
       ctx.strokeRect(
         toX(z.x - z.w / 2),
         toY(z.z - z.d / 2),
-        Math.max(4, z.w * scale),
-        Math.max(4, z.d * scale)
+        Math.max(4, (z.w / 160) * w),
+        Math.max(4, (z.d / 295) * h)
       );
     }
 
+    // 荷物
     for (const c of this.world.cargos) {
       ctx.fillStyle = c.completed ? '#22c55e' : `#${c.pairColor.toString(16).padStart(6, '0')}`;
       ctx.fillRect(toX(c.mesh.position.x) - 1.8, toY(c.mesh.position.z) - 1.8, 3.6, 3.6);
     }
 
+    // 自車とブーム方向
     const cx = toX(this.crane.root.position.x);
     const cy = toY(this.crane.root.position.z);
     const tip = this.crane.getBoomTipWorldPosition();
