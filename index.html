@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>OSAKA CRANE SIMULATOR</title>
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
   <script type="importmap">
     {
       "imports": {
@@ -21,7 +21,7 @@
   <div id="start-overlay">
     <div class="start-panel">
       <h1>OSAKA CRANE SIMULATOR</h1>
-      <p class="subtitle">VER 5 : SHINSAIBASHI - DOTONBORI - NAMBA</p>
+      <p class="subtitle">VER 6 : PBR REALISM &amp; CABIN FIX</p>
       <p class="notice">横画面での操作を推奨します。御堂筋（心斎橋〜道頓堀・難波）の工事区画で、停車枠に止めて作業を行えます。</p>
       <button id="btn-start" type="button">運転開始</button>
     </div>
@@ -83,7 +83,7 @@
       <canvas id="minimap-canvas" width="136" height="136"></canvas>
     </div>
 
-    <!-- 右上：フックカメラ（作業モード時のみ表示・斜め見下ろし＋吊り荷半透明＋高さ数値） -->
+    <!-- 右上：フックカメラ -->
     <div id="hookcam-box" class="hidden">
       <div class="box-header">
         <span>HOOK CAM</span>
@@ -110,7 +110,7 @@
       </div>
     </div>
 
-    <!-- 作業モードUI（実機風2本レバー＋手動玉掛） -->
+    <!-- 作業モードUI -->
     <div id="ui-work" class="control-layer hidden">
       <div class="lever-container left-lever">
         <div class="lever-label top">起</div>
@@ -138,6 +138,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=5"></script>
+  <script type="module" src="js/main.js?v=6"></script>
 </body>
 </html>
