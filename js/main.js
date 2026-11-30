@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { setupClearDaySky } from './textures.js?v=6';
+import { setupClearDaySky } from './textures.js?v=7';
 import { CraneAudio } from './audio.js?v=6';
 import { RoughTerrainCrane } from './crane.js?v=6';
-import { OsakaCityWorld } from './world.js?v=6';
+import { OsakaCityWorld } from './world.js?v=7';
 import { CranePhysics } from './physics.js?v=6';
 import { CraneUI } from './ui.js?v=6';
 
