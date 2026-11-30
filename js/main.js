@@ -6,6 +6,17 @@ import { OsakaCityWorld } from './world.js?v=7';
 import { CranePhysics } from './physics.js?v=6';
 import { CraneUI } from './ui.js?v=6';
 
+// スマホブラウザのピンチ拡大・ジェスチャー拡大を遮断（両手同時レバー操作は維持）
+['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => {
+  document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+});
+document.addEventListener('touchmove', (e) => {
+  if (e.touches.length > 1 || (e.scale && e.scale !== 1)) {
+    e.preventDefault();
+  }
+}, { passive: false });
+document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
+
 const container = document.getElementById('canvas-container');
 const hookBox = document.getElementById('hookcam-box');
 
