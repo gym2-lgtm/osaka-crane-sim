@@ -9,7 +9,7 @@ export class CranePhysics {
     this.mode = 'drive';
     this.gear = 'D';
     this.speed = 0;
-    this.heading = 0;
+    this.heading = Math.PI;
 
     this.pitchOffset = 0;
     this.rollOffset = 0;
@@ -17,12 +17,18 @@ export class CranePhysics {
 
     this.hookPos = new THREE.Vector3();
     this.hookVel = new THREE.Vector3();
+    this.hookClearance = 0;
     this.attachedCargo = null;
     this.riggingCandidate = null;
     this.isOverload = false;
     this.overloadRatio = 0;
     this.currentWindSpeed = 0;
     this.currentArea = 'midosuji';
+
+    this._tmpBase = new THREE.Vector3();
+    this._tmpTip = new THREE.Vector3();
+    this._tmpCargoPos = new THREE.Vector3();
+    this._lastBumpNotice = -10;
 
     this.teleportToArea('midosuji', true);
   }
@@ -50,7 +56,8 @@ export class CranePhysics {
     const tip = this.crane.getBoomTipWorldPosition();
     this.hookPos.copy(tip).add(new THREE.Vector3(0, -this.crane.ropeLength, 0));
     this.hookVel.set(0, 0, 0);
-    this.crane.updateHookVisual(tip, this.hookPos, false, 0, false);
+    this.hookClearance = Math.max(0, this.hookPos.y - 0.72);
+    this.crane.updateHookVisual(tip, this.hookPos, null, 0, false);
     this.currentArea = areaId;
 
     if (!silent) {
@@ -70,7 +77,6 @@ export class CranePhysics {
     this.mode = newMode;
     this.speed = 0;
 
-    // 対策A：走行モードへ切り替えた瞬間に上部旋回体を即座に正面(0°)へ完全固定
     if (newMode === 'drive') {
       this.crane.slewAngle = 0;
       this.gear = 'D';
@@ -96,7 +102,6 @@ export class CranePhysics {
       const cargo = this.attachedCargo;
       cargo.attached = false;
       cargo.vel.copy(this.hookVel);
-      cargo.warnedImpact = false;
       this.attachedCargo = null;
       this.audio.playRiggingSound(false);
     } else if (this.riggingCandidate) {
@@ -104,7 +109,6 @@ export class CranePhysics {
       this.attachedCargo.attached = true;
       this.attachedCargo.vel.set(0, 0, 0);
       this.attachedCargo.lastImpactSpeed = 0;
-      this.attachedCargo.warnedImpact = false;
       this.audio.playRiggingSound(true);
     }
   }
@@ -128,11 +132,10 @@ export class CranePhysics {
     let rpmFactor = 0;
 
     if (this.mode === 'drive') {
-      // 走行中は常に上部旋回体を車体正面(0°)に完全固定
       this.crane.slewAngle = 0;
       rpmFactor = this._updateDriving(safeDt, input);
     } else {
-      hydroLoad = this._updateCraneControls(safeDt, input);
+      hydroLoad = this._updateCraneControls(safeDt, input, onNotify);
       rpmFactor = hydroLoad * 0.45;
     }
 
@@ -154,7 +157,7 @@ export class CranePhysics {
       vibY
     );
 
-    this._updatePendulumAndCargos(safeDt);
+    this._updatePendulumAndCargos(safeDt, onNotify);
 
     this.world.updateMissions(
       safeDt,
@@ -172,7 +175,6 @@ export class CranePhysics {
   }
 
   _updateDriving(dt, input) {
-    // 対策B-1：左右ボタンで正面の向きを自在に回し、前進で100%画面真正面へ進む
     const steerInput = (input.steerLeft ? 1 : 0) - (input.steerRight ? 1 : 0);
     const maxSteer = 0.52;
     const targetSteer = steerInput * maxSteer;
@@ -196,7 +198,6 @@ export class CranePhysics {
         targetPitch = -Math.sign(this.speed) * 0.024;
       }
     } else if (input.accel) {
-      // 逆方向へ動いていた場合は即座に制動して目標方向へ加速
       const isReversing = this.speed !== 0 && Math.sign(this.speed) !== dir;
       const accel = (isReversing ? 18.0 : 8.5) * dt;
       this.speed += dir * accel;
@@ -209,7 +210,6 @@ export class CranePhysics {
     }
 
     if (Math.abs(this.speed) > 0.01) {
-      // 車体正面（ローカル -Z）のワールド方向ベクトルへ確実に移動
       const forwardX = -Math.sin(this.heading);
       const forwardZ = -Math.cos(this.heading);
 
@@ -237,24 +237,65 @@ export class CranePhysics {
     return Math.min(1, activeMove);
   }
 
-  _updateCraneControls(dt, input) {
-    const slewSpeed = 0.75;
-    this.crane.slewAngle -= input.leftX * slewSpeed * dt;
+  _isBoomCollidingBuilding() {
+    this.crane.updateGeometry(0, 0, 0, 0, this.pitchOffset, this.rollOffset, 0);
+    this.crane.getBoomBaseWorldPosition(this._tmpBase);
+    this.crane.getBoomTipWorldPosition(this._tmpTip);
+    return this.world.checkSegmentBuildingCollision(this._tmpBase, this._tmpTip, 0.48);
+  }
 
-    const luffSpeed = 0.42;
-    this.crane.boomAngle = THREE.MathUtils.clamp(
-      this.crane.boomAngle + input.leftY * luffSpeed * dt,
-      0.10, 1.38
-    );
+  _notifyBuildingBump(onNotify) {
+    this.audio.playBump();
+    if (onNotify && this.timeAcc - this._lastBumpNotice > 1.8) {
+      this._lastBumpNotice = this.timeAcc;
+      onNotify('建物に接触：ブーム動作を停止しました', false);
+    }
+  }
 
-    // 対策2：ブーム最大リーチ36.0mへ延長＋伸縮スピードを大幅アップ (4.8 -> 8.5 m/s)
-    const extSpeed = 8.5;
-    this.crane.boomLength = THREE.MathUtils.clamp(
-      this.crane.boomLength + input.rightX * extSpeed * dt,
-      10.0, this.crane.maxBoomLength
-    );
+  _updateCraneControls(dt, input, onNotify) {
+    let bumped = false;
 
-    // 高所36mブームでも素早く地面まで届く巻上・巻下スピード (6.0 -> 8.0 m/s、最大38m)
+    // 1. 旋回（建物衝突時は旋回のみ停止し、起伏・伸縮での回避を許可）
+    if (input.leftX !== 0) {
+      const prevSlew = this.crane.slewAngle;
+      this.crane.slewAngle -= input.leftX * 0.75 * dt;
+      if (this._isBoomCollidingBuilding()) {
+        this.crane.slewAngle = prevSlew;
+        bumped = true;
+      }
+    }
+
+    // 2. 起伏
+    if (input.leftY !== 0) {
+      const prevAngle = this.crane.boomAngle;
+      this.crane.boomAngle = THREE.MathUtils.clamp(
+        this.crane.boomAngle + input.leftY * 0.42 * dt,
+        0.10, 1.38
+      );
+      if (this._isBoomCollidingBuilding()) {
+        this.crane.boomAngle = prevAngle;
+        bumped = true;
+      }
+    }
+
+    // 3. 伸縮（36mまで）
+    if (input.rightX !== 0) {
+      const prevLen = this.crane.boomLength;
+      this.crane.boomLength = THREE.MathUtils.clamp(
+        this.crane.boomLength + input.rightX * 8.5 * dt,
+        10.0, this.crane.maxBoomLength
+      );
+      if (this._isBoomCollidingBuilding()) {
+        this.crane.boomLength = prevLen;
+        bumped = true;
+      }
+    }
+
+    if (bumped) {
+      this._notifyBuildingBump(onNotify);
+    }
+
+    // 4. 巻上・巻下
     const hoistSpeed = 8.0;
     this.crane.ropeLength = THREE.MathUtils.clamp(
       this.crane.ropeLength - input.rightY * hoistSpeed * dt,
@@ -280,13 +321,12 @@ export class CranePhysics {
     }
     const radius = Math.cos(this.crane.boomAngle) * this.crane.boomLength;
     const moment = this.attachedCargo.mass * radius;
-    // 36mロングブーム化に合わせて定格モーメントも適正化
     const ratedMoment = 210.0;
     this.overloadRatio = moment / ratedMoment;
     this.isOverload = this.overloadRatio > 1.0;
   }
 
-  _updatePendulumAndCargos(dt) {
+  _updatePendulumAndCargos(dt, onNotify) {
     const tip = this.crane.getBoomTipWorldPosition();
     const gravity = 9.81;
 
@@ -309,18 +349,46 @@ export class CranePhysics {
 
     this.hookPos.addScaledVector(this.hookVel, dt);
 
+    // ワイヤー長さ拘束
     const diff = new THREE.Vector3().subVectors(this.hookPos, tip);
     const dist = diff.length();
     if (dist > this.crane.ropeLength && dist > 0.001) {
       const dir = diff.divideScalar(dist);
       this.hookPos.copy(tip).addScaledVector(dir, this.crane.ropeLength);
-
       const radialVel = this.hookVel.dot(dir);
       if (radialVel > 0) {
         this.hookVel.addScaledVector(dir, -radialVel);
       }
     }
 
+    // 吊り荷およびフックと建物外壁との衝突押し戻し
+    if (this.attachedCargo) {
+      const c = this.attachedCargo;
+      const rad = Math.max(c.size.x, c.size.z) * 0.5;
+      this._tmpCargoPos.set(
+        this.hookPos.x,
+        this.hookPos.y - 0.65 - c.size.y * 0.5,
+        this.hookPos.z
+      );
+      if (this.world.resolveCargoBuildingCollision(this._tmpCargoPos, rad, c.size.y * 0.5, rad)) {
+        this.hookPos.x = this._tmpCargoPos.x;
+        this.hookPos.z = this._tmpCargoPos.z;
+        this.hookVel.x *= -0.25;
+        this.hookVel.z *= -0.25;
+        this.audio.playBump();
+        if (onNotify && this.timeAcc - this._lastBumpNotice > 2.0) {
+          this._lastBumpNotice = this.timeAcc;
+          onNotify('吊り荷が建物に接触しました', false);
+        }
+      }
+    } else {
+      if (this.world.resolveCargoBuildingCollision(this.hookPos, 0.45, 0.5, 0.45)) {
+        this.hookVel.x *= -0.2;
+        this.hookVel.z *= -0.2;
+      }
+    }
+
+    // 支持面（地面・架台・トレーラー・他の荷物）との衝突
     const minHookY = this.attachedCargo ? this.attachedCargo.size.y + 0.65 : 0.72;
     const floorY = this.world.getSupportHeight(this.hookPos.x, this.hookPos.z, this.attachedCargo);
 
@@ -337,6 +405,9 @@ export class CranePhysics {
       this.hookVel.x *= 0.84;
       this.hookVel.z *= 0.84;
     }
+
+    // フックカメラ用の残り高さ（荷物底面またはフック下端〜床）
+    this.hookClearance = Math.max(0, this.hookPos.y - (floorY + minHookY));
 
     let bestCandidate = null;
     let bestDist = 3.0;
@@ -356,6 +427,9 @@ export class CranePhysics {
         if (cargo.mesh.position.y > targetY + 0.01 || cargo.vel.lengthSq() > 0.001) {
           cargo.vel.y -= gravity * dt;
           cargo.mesh.position.addScaledVector(cargo.vel, dt);
+          const rad = Math.max(cargo.size.x, cargo.size.z) * 0.5;
+          this.world.resolveCargoBuildingCollision(cargo.mesh.position, rad, cargo.size.y * 0.5, rad);
+
           if (cargo.mesh.position.y <= targetY) {
             const impact = Math.abs(cargo.vel.y);
             if (impact > 0.3) {
@@ -390,6 +464,6 @@ export class CranePhysics {
       this.riggingCandidate.setHighlight(true);
     }
 
-    this.crane.updateHookVisual(tip, this.hookPos, !!this.attachedCargo, floorY, this.mode === 'work');
+    this.crane.updateHookVisual(tip, this.hookPos, this.attachedCargo, floorY, this.mode === 'work');
   }
 }
