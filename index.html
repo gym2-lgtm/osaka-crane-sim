@@ -4,11 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>OSAKA CRANE SIMULATOR</title>
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
   <script type="importmap">
     {
       "imports": {
-        "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
       }
     }
   </script>
@@ -20,8 +21,8 @@
   <div id="start-overlay">
     <div class="start-panel">
       <h1>OSAKA CRANE SIMULATOR</h1>
-      <p class="subtitle">VER 4 : STRAIGHT DRIVE &amp; 36M BOOM</p>
-      <p class="notice">横画面での操作を推奨します。走行中は正面固定で向いた方向へ直進します。作業モードでは最大36mまでブームを伸ばせます。</p>
+      <p class="subtitle">VER 5 : SHINSAIBASHI - DOTONBORI - NAMBA</p>
+      <p class="notice">横画面での操作を推奨します。御堂筋（心斎橋〜道頓堀・難波）の工事区画で、停車枠に止めて作業を行えます。</p>
       <button id="btn-start" type="button">運転開始</button>
     </div>
   </div>
@@ -34,11 +35,9 @@
         <button id="btn-mode-drive" class="mode-btn active" type="button">走行</button>
         <button id="btn-mode-work" class="mode-btn" type="button">作業</button>
         <select id="select-area" class="area-select" aria-label="現場移動">
-          <option value="midosuji">御堂筋</option>
-          <option value="umeda">梅田現場</option>
-          <option value="dotonbori">道頓堀</option>
-          <option value="nanko">南港埠頭</option>
-          <option value="yumeshima">夢洲広場</option>
+          <option value="midosuji">御堂筋(心斎橋)</option>
+          <option value="dotonbori">道頓堀 工事区画</option>
+          <option value="namba">難波 資材ヤード</option>
         </select>
         <button id="btn-auto-track" class="sub-btn active-sub" type="button">追尾</button>
         <button id="btn-cam-reset" class="sub-btn" type="button">正面</button>
@@ -71,7 +70,7 @@
 
     <!-- 上部スリム課題バー -->
     <div id="mission-box" class="hidden">
-      <span id="mission-title" class="mission-title">梅田現場</span>
+      <span id="mission-title" class="mission-title">道頓堀 工事区画</span>
       <span id="mission-parking" class="parking-badge hidden">停車位置OK</span>
       <span id="mission-progress" class="mission-progress">0/2</span>
       <span id="mission-timer" class="mission-timer hidden">120s</span>
@@ -80,13 +79,16 @@
 
     <!-- 左上：大阪ミニマップ -->
     <div id="minimap-box">
-      <div class="box-header">OSAKA MAP</div>
+      <div class="box-header">OSAKA MAP (N↑)</div>
       <canvas id="minimap-canvas" width="136" height="136"></canvas>
     </div>
 
-    <!-- 右上：フック真下カメラ（作業モード時のみ表示・タップで拡大） -->
+    <!-- 右上：フックカメラ（作業モード時のみ表示・斜め見下ろし＋吊り荷半透明＋高さ数値） -->
     <div id="hookcam-box" class="hidden">
-      <div class="box-header">HOOK CAM <span class="cam-hint">[拡大]</span></div>
+      <div class="box-header">
+        <span>HOOK CAM</span>
+        <span id="hookcam-height" class="cam-height">高 0.0m</span>
+      </div>
       <div id="hookcam-viewport"></div>
       <div class="crosshair-h"></div>
       <div class="crosshair-v"></div>
@@ -136,6 +138,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=4"></script>
+  <script type="module" src="js/main.js?v=5"></script>
 </body>
 </html>
